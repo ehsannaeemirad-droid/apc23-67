@@ -87,6 +87,23 @@ App.model = (function () {
     return { text: text, title: title, unit: main, mixed: keys.length > 1 };
   }
 
+  /** Text used by the search box: every column a user may type, including the
+   *  letter number entered by hand and the MESC codes of the order lines. */
+  function searchText(o) {
+    var mescs = [];
+    var lines = o.lines || [];
+    for (var i = 0; i < lines.length; i++) {
+      if (lines[i].mesc) mescs.push(lines[i].mesc);
+      if (lines[i].mescRaw && lines[i].mescRaw !== lines[i].mesc) mescs.push(lines[i].mescRaw);
+    }
+    return U.normalizeFa([
+      o.formNumber, o.orderNo, o.letterNo, o.unit, o.applicantName, o.applicantTitle,
+      o.purpose, o.status, o.statusReason, o.buyer, o.purchaseLevel, o.vendor,
+      (o.deliverNumbers || []).join(" "), (o.lineDescs || []).join(" "),
+      (o.deliverDescs || []).join(" "), mescs.join(" ")
+    ].join(" "));
+  }
+
   function addIssue(issues, code, severity, message, sample) {
     var rec = issues[code];
     if (!rec) {
@@ -346,6 +363,9 @@ App.model = (function () {
           addIssue(issues, "MESC_CONFLICT", "info", "کد MESC در دو ستون اختلاف دارد (ستون D استفاده شد)", lfn);
         }
         var mesc = mescD || mescJ;
+        /* computed here, once: the copy below used to read a variable that was
+           only assigned on the fallback path, so exact links lost the MESC */
+        var mDigits = U.digitsOnly(mesc);
 
         var lineNoRaw67 = U.cellText(line67.ITNO) || U.cellText(line67.ITNO_30);
         var lineNo67 = lineNoRaw67 ? parseInt(U.digitsOnly(lineNoRaw67) || "0", 10) : null;
@@ -401,7 +421,6 @@ App.model = (function () {
           dline.confidence = "exact";
           linkStats.exact++;
         } else {
-          var mDigits = U.digitsOnly(mesc);
           if (mDigits) {
             for (var c = 0; c < targetOrder.lines.length; c++) {
               var cand2 = targetOrder.lines[c];
@@ -595,11 +614,7 @@ App.model = (function () {
         od.purchaseLevel,
         od.urgency
       ];
-      od.search = U.normalizeFa([
-        od.formNumber, od.orderNo, od.letterNo, od.unit, od.applicantName, od.applicantTitle,
-        od.purpose, od.status, od.statusReason, od.buyer, od.purchaseLevel, od.vendor,
-        od.deliverNumbers.join(" "), od.lineDescs.join(" "), od.deliverDescs.join(" ")
-      ].join(" "));
+      od.search = searchText(od);
     }
 
     function q23total(o) {
@@ -786,6 +801,7 @@ App.model = (function () {
 
   return {
     build: build,
+    searchText: searchText,
     statusKind: statusKind,
     orderNoOf: orderNoOf,
     isPseudoMesc: isPseudoMesc,

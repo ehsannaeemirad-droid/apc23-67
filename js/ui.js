@@ -8,6 +8,7 @@ App.ui = (function () {
   var D = App.dates;
 
   var model = null;
+  var lastParsed = null;
   var settings = { faDigits: false, gregorian: false };
   var letters = {};
   var state = { q: "", year: "", status: "", hideDrafts: true, analysis: false, page: 0, pageSize: 100 };
@@ -48,6 +49,10 @@ App.ui = (function () {
   function renderUpload(parsed) {
     var list = document.getElementById("checklist");
     var cards = document.getElementById("uploadCards");
+    if (parsed) lastParsed = parsed;
+    /* a redraw after a settings change passes nothing: keep the last read state,
+       so the two file rows do not turn yellow */
+    parsed = lastParsed;
     if (!model) {
       list.innerHTML = "";
       cards.innerHTML = "";
@@ -366,6 +371,7 @@ App.ui = (function () {
           if (val) letters[o.orderNo] = val; else delete letters[o.orderNo];
         }
         App.store.set("letters", letters);
+        o.search = App.model.searchText(o); /* the new letter number must be findable */
         renderReport();
         toast("شماره نامه ذخیره شد.");
       };
@@ -516,6 +522,7 @@ App.ui = (function () {
     };
     document.getElementById("restoreInput").onchange = function (e) {
       var f = e.target.files[0];
+      e.target.value = ""; /* so the same backup file can be chosen twice */
       if (!f) return;
       var fr = new FileReader();
       fr.onload = async function () {

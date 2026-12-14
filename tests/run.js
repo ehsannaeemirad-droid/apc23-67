@@ -198,8 +198,23 @@ eq("row numbers", model.reportSorted.map((o) => o.report[16]), ["1", "2", "3"]);
 eq("purchase type from 67 not final", model.deliveryByForm["1405/501"].statusKind, "inprogress");
 eq("placeholder date dropped", model.deliveryByForm["1405/501"].applyDate, null);
 ok("pseudo MESC detected on 1405/10 line 2", model.orderByNo["23099999"].lines[1].mescIsPseudo === false);
+ok("MESC from 67 copied to an exactly linked order line", model.orderByNo["23099999"].lines[1].mesc === "15208029999", model.orderByNo["23099999"].lines[1].mesc);
 ok("MESC from 67 line 1 copied to order line", model.orderByNo["23099999"].lines[0].mesc === "");
 eq("issues include placeholder date", !!model.issues.PLACEHOLDER_DATE, true);
+
+/* search text */
+section("Search text");
+{
+  const o = model.orderByNo["23099999"];
+  ok("search finds a MESC code of a line", App.model.searchText(o).indexOf("15208029999") !== -1, App.model.searchText(o).slice(0, 60));
+  ok("search finds the letter number", App.model.searchText(o).indexOf("626263") !== -1);
+  ok("search finds the order number", App.model.searchText(o).indexOf("23099999") !== -1);
+  const before = o.letterNo;
+  o.letterNo = "999111";
+  ok("search picks up a new letter number", App.model.searchText(o).indexOf("999111") !== -1);
+  o.letterNo = before;
+  eq("search text of a bare order", App.model.searchText({ formNumber: "1405/1", lines: [] }).indexOf("1405/1") !== -1, true);
+}
 
 /* unit mismatch */
 section("Unit mismatch does not compute remaining");

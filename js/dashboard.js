@@ -233,7 +233,11 @@ App.dashboard = (function () {
     document.getElementById("dashYear").onchange = function (e) { state.year = e.target.value; render(); };
     document.getElementById("dashUnit").onchange = function (e) { state.unit = e.target.value; render(); };
     document.getElementById("dashReset").onclick = function () {
-      state = { q: "", year: "", unit: "" };
+      /* change the object in place: App.dashboard.state must stay the same object,
+         because the report view reads it to preselect the filters */
+      state.q = "";
+      state.year = "";
+      state.unit = "";
       document.getElementById("dashSearch").value = "";
       document.getElementById("dashYear").value = "";
       document.getElementById("dashUnit").value = "";
