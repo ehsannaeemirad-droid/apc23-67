@@ -68,11 +68,24 @@ js/
   main.js             bootstrap
 vendor/               xlsx 0.18.5 (Apache-2.0), Vazirmatn fonts (OFL) — see vendor/README.md
 defaults/             default mapping tables (no real data)
-scripts/              data inspection (Python) and the pre-commit guard
+scripts/              data inspection (Python), the pre-commit guard and make-xlsx.js
 tests/run.js          unit tests + synthetic end-to-end test
 docs/                 SPEC.md, DATA_FINDINGS.md
 private-data/         your real exports — git-ignored, never committed
 ```
+
+## Build the Excel file without the browser
+
+The page has the same output behind **«خروجی اکسل»**. To make the file on this computer:
+
+```bash
+node scripts/make-xlsx.js                       # reads private-data/23.xlsx and 67.xlsx
+node scripts/make-xlsx.js <23.xlsx> <67.xlsx>   # or two paths you give
+```
+
+It writes `گزارش-سفارشات-<1405-09-23>.xlsx` in the project folder, with the same four sheets:
+`سفارشات` (17 columns, one row per order), `ردیف‌های سفارش`, `ردیف‌های تحویل`, `سلامت داده`.
+The file holds real data, so `.gitignore` keeps `*.xlsx` out of git.
 
 ## Tests
 
