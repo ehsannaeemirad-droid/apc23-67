@@ -11,7 +11,7 @@ const root = path.join(__dirname, "..");
 const XLSX = require(path.join(root, "vendor", "xlsx.full.min.js"));
 global.XLSX = XLSX;
 
-for (const f of ["i18n.fa.js", "util.js", "jalali.js", "dates.js", "schema.js", "read.js", "model.js"]) {
+for (const f of ["i18n.fa.js", "util.js", "jalali.js", "dates.js", "schema.js", "read.js", "model.js", "exportxlsx.js"]) {
   const code = fs.readFileSync(path.join(root, "js", f), "utf8");
   vm.runInThisContext(code, { filename: f });
 }
@@ -214,6 +214,32 @@ section("Search text");
   ok("search picks up a new letter number", App.model.searchText(o).indexOf("999111") !== -1);
   o.letterNo = before;
   eq("search text of a bare order", App.model.searchText({ formNumber: "1405/1", lines: [] }).indexOf("1405/1") !== -1, true);
+}
+
+/* ------------- شماره نامه: survives a new upload and reaches the workbook ------------- */
+section("شماره نامه: survives a rebuild and is exported");
+{
+  const saved = { 23099999: "626263" };
+  const rebuilt = App.model.build(parsed, { letters: saved });
+  eq("letter kept after a new build (new upload)", rebuilt.orderByNo["23099999"].report[0], "626263");
+
+  /* the user types a new number, then the same files are uploaded again */
+  saved[23099999] = "777888";
+  const again = App.model.build(parsed, { letters: saved });
+  eq("new letter kept after the next upload", again.orderByNo["23099999"].report[0], "777888");
+
+  const wb = App.exportxlsx.build(again);
+  const buf = XLSX.write(wb, Object.assign({ type: "buffer" }, App.exportxlsx.writeOptions()));
+  const back = XLSX.read(buf, { type: "buffer", cellDates: true });
+  const ws = back.Sheets["سفارشات"];
+  const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true });
+  eq("export header row is the 17 headers", aoa[0], App.i18n.reportHeaders);
+  const row = aoa.slice(1).filter((r) => String(r[13] || "") === "AD-23099999")[0] || [];
+  eq("exported row has 17 cells", row.length, 17);
+  eq("exported شماره نامه is the typed number", row[0], "777888");
+  const addr = XLSX.utils.encode_cell({ r: aoa.indexOf(row), c: 0 });
+  const cell = ws[addr];
+  ok("exported شماره نامه is a text cell", !!cell && cell.t === "s", cell && cell.t);
 }
 
 /* unit mismatch */

@@ -202,6 +202,18 @@ main { padding: 16px 18px 60px; max-width: 1680px; margin: 0 auto; }
   border-radius: 8px;
 }
 select, input[type="search"] { font-family: inherit; font-size: 13px; }
+
+/* note about a column that has no source in the uploaded files (شماره نامه) */
+.datanote {
+  background: var(--warn-soft);
+  border: 1px solid #f0d9a8;
+  color: #6b4400;
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  line-height: 1.75;
+}
 select { padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; }
 .chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-soft); user-select: none; }
 .chk input { accent-color: var(--accent); }

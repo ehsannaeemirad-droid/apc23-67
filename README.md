@@ -76,7 +76,7 @@ private-data/         your real exports — git-ignored, never committed
 
 ## Build the Excel file without the browser
 
-The page has the same output behind **«خروجی اکسل»**. To make the file on this computer:
+The page has the same output behind the button **«دانلود سفارشات.xlsx»** on the **سفارشات** tab. The browser saves it to your download folder. To make the file on this computer:
 
 ```bash
 node scripts/make-xlsx.js                       # reads private-data/23.xlsx and 67.xlsx
@@ -120,7 +120,7 @@ git config core.hooksPath scripts/hooks
 
 ## Known limits
 
-- The exported `.xlsx` has the four sheets, the 17 headers and text IDs, but the **right-to-left sheet view is not stored in the file**: the bundled SheetJS community build does not write it (`!views` stays in memory only). Open the sheet and set RTL in Excel if you need it.
+- The exported `.xlsx` stores the right-to-left sheet view on all four sheets. The Jalali date columns stay text, because Excel has no Jalali calendar.
 - The monthly delivery chart draws at most the last 30 months and says so in its label.
 
 - Because the two exports cover different time windows, most Form 67 lines point at orders that are not in the Form 23 file. The dashboard shows this as «سفارش در فایل ۲۳ نیست»; remaining quantities are only meaningful for linked orders.

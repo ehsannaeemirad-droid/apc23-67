@@ -126,10 +126,12 @@ App.ui = (function () {
     var table = document.getElementById("repTable");
     var thead = table.tHead, tbody = table.tBodies[0];
     var meta = document.getElementById("repMeta");
+    var note = document.getElementById("repLetterNote");
     if (!model) {
       thead.innerHTML = "";
       tbody.innerHTML = '<tr><td class="empty">هنوز فایلی بارگذاری نشده است. از تب «بارگذاری» شروع کنید.</td></tr>';
       meta.innerHTML = "";
+      if (note) { note.hidden = true; note.innerHTML = ""; }
       document.getElementById("repPager").innerHTML = "";
       return;
     }
@@ -176,6 +178,19 @@ App.ui = (function () {
       "<span>شماره سفارش‌دار: " + num(model.stats.withOrderNo) + "</span>",
       "<span>سطرهای سفارش: " + num(model.stats.orderLines) + "</span>"
     ].join("");
+
+    /* column 1 «شماره نامه» has no source column in the two exports: say so here,
+       and show how many rows already carry a number typed by hand. */
+    if (note) {
+      var filled = 0;
+      for (var fi = 0; fi < model.reportSorted.length; fi++) {
+        if (model.reportSorted[fi].report[0]) filled++;
+      }
+      note.hidden = false;
+      note.innerHTML = "<strong>ستون «شماره نامه»:</strong> در فایل‌های خروجی فرم ۲۳ و فرم ۶۷ هیچ ستونی برای شماره نامه نیست، پس این ستون از خود فایل پر نمی‌شود. " +
+        "روی هر سطر کلیک کنید و شماره را در کادر «شماره نامه» بنویسید. شماره در همین مرورگر ذخیره می‌شود: پس از بارگذاری دوباره همان‌جا می‌ماند و در فایل اکسل دانلودی هم می‌آید. " +
+        "<br>پرشده: " + num(filled) + " از " + num(model.reportSorted.length) + " سطر";
+    }
 
     renderPager(rows.length, pages, start);
   }
@@ -286,7 +301,7 @@ App.ui = (function () {
     kv("روند خرید ادامه دارد", o.continuePurchase || "—");
     parts.push("</dl>");
 
-    parts.push('<h3>شماره نامه</h3><p class="muted small">در فایل‌های خروجی ستونی برای شماره نامه وجود ندارد. اگر می‌دانید، همین‌جا وارد کنید تا در گزارش و خروجی بیاید.</p>');
+    parts.push('<h3>شماره نامه</h3><p class="muted small">در فایل‌های خروجی ستونی برای شماره نامه وجود ندارد. اگر می‌دانید، همین‌جا وارد کنید تا در گزارش و خروجی بیاید. با بارگذاری دوباره هم پاک نمی‌شود.</p>');
     parts.push('<input id="letterInput" type="text" placeholder="مثال: 626263" value="' + esc(o.letterNo || "") +
       '" style="padding:6px 10px;border:1px solid var(--line-strong);border-radius:8px;font-family:inherit;margin-top:6px">' +
       ' <button class="ghost" id="letterSave">ذخیره</button>');
