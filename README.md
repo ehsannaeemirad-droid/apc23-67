@@ -98,6 +98,9 @@ git config core.hooksPath scripts/hooks
 
 ## Known limits
 
+- The exported `.xlsx` has the four sheets, the 17 headers and text IDs, but the **right-to-left sheet view is not stored in the file**: the bundled SheetJS community build does not write it (`!views` stays in memory only). Open the sheet and set RTL in Excel if you need it.
+- The monthly delivery chart draws at most the last 30 months and says so in its label.
+
 - Because the two exports cover different time windows, most Form 67 lines point at orders that are not in the Form 23 file. The dashboard shows this as «سفارش در فایل ۲۳ نیست»; remaining quantities are only meaningful for linked orders.
 - The correction chain (`اصلاحیه`) is implemented but the current data never sets the flag, so it is untested on real rows.
 - Unit conversions are empty by default on purpose: you fill them in `defaults/mappings.default.json` if you want them.

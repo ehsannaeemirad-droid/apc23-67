@@ -160,10 +160,13 @@ App.dashboard = (function () {
     }).join("") || '<tr><td class="empty" colspan="8">سطر باز با این فیلترها نیست.</td></tr>';
 
     /* monthly chart */
-    var months = Object.keys(model.monthly).map(function (mk) { return model.monthly[mk]; })
+    var allMonths = Object.keys(model.monthly).map(function (mk) { return model.monthly[mk]; })
       .filter(function (m) { return !state.year || m.year === +state.year; })
-      .sort(function (a, b) { return (a.year * 12 + a.month) - (b.year * 12 + b.month); })
-      .slice(-30);
+      .sort(function (a, b) { return (a.year * 12 + a.month) - (b.year * 12 + b.month); });
+    /* the chart shows at most 30 months; the label must say so and must not
+       present that partial sum as the total */
+    var months = allMonths.slice(-30);
+    var hiddenMonths = allMonths.length - months.length;
     var max = Math.max.apply(null, months.map(function (m) { return m.forms; }).concat([1]));
     document.getElementById("monthlyChart").innerHTML = months.length
       ? months.map(function (m) {
@@ -174,7 +177,12 @@ App.dashboard = (function () {
         }).join("")
       : '<p class="muted">تحویل تایید‌شده‌ای با این فیلترها نیست.</p>';
     document.getElementById("monthlyInfo").textContent = months.length
-      ? "فرم‌های ۶۷ تایید نهایی · " + num(U.sum(months.map(function (m) { return m.forms; }))) + " فرم"
+      ? "فرم‌های ۶۷ تایید نهایی · " + num(U.sum(months.map(function (m) { return m.forms; }))) +
+        " فرم در ۳۰ ماه اخیر" +
+        (hiddenMonths > 0
+          ? " · " + num(hiddenMonths) + " ماه قدیمی‌تر رسم نشده (جمع کل " +
+            num(U.sum(allMonths.map(function (m) { return m.forms; }))) + " فرم)"
+          : "")
       : "";
 
     /* consumption per unit */
