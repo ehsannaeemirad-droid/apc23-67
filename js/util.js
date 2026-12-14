@@ -132,11 +132,18 @@ App.util = (function () {
     return shared / Math.min(ka.length, kb.length);
   }
 
+  /** Thousands grouping. The separator must NOT contain a direction mark:
+   *  a mark inside the digits splits the number into two runs and RTL then
+   *  shows "1,500" as "500,1". Digits and commas stay one left-to-right run. */
   function fmtNum(n) {
     if (n === null || n === undefined || !isFinite(n)) return "";
     var r = Math.round(n * 100) / 100;
     var s = String(r);
-    return s.replace(/\B(?=(\d{3})+(?!\d))/g, ",\u200e");
+    var neg = s.charAt(0) === "-";
+    if (neg) s = s.slice(1);
+    var parts = s.split(".");
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return (neg ? "\u200e-" : "") + parts.join(".");
   }
 
   function pct(n) {

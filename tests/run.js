@@ -77,6 +77,11 @@ eq("big number text", App.util.cellText(23014409), "23014409");
 eq("similarity", Math.round(App.util.similarity("کابل شبکه دبل جاکت", "کابل شبکه دبل جکت") * 100), 75);
 ok("similarity low", App.util.similarity("دوربین", "هارد دیسک") < 0.4);
 eq("faDigits", App.util.faDigits("1405"), "۱۴۰۵");
+eq("fmtNum grouping", App.util.fmtNum(1250), "1,250");
+eq("fmtNum grouping big", App.util.fmtNum(12840), "12,840");
+eq("fmtNum decimal", App.util.fmtNum(1500.5), "1,500.5");
+eq("fmtNum negative", App.util.fmtNum(-2400), "\u200e-2,400");
+ok("fmtNum has no direction mark inside the number", App.util.fmtNum(1234567).indexOf("\u200e") === -1);
 
 /* ---------------- domain rules ---------------- */
 section("Domain rules");
