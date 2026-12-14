@@ -40,7 +40,7 @@ App.main = (function () {
       if (parsed.errors && parsed.errors.length) {
         App.ui.hideOverlay();
         showProblems(parsed.errors);
-        App.ui.toast("خواندن فایل کامل نشد. پیام‌ها را ببینید.");
+        App.ui.toast("خواندن فایل کامل نشد: " + parsed.errors[0]);
         return;
       }
       App.ui.showOverlay("در حال ساخت گزارش…");
@@ -89,7 +89,13 @@ App.main = (function () {
       drop.classList.remove("over");
       handleFiles(e.dataTransfer.files);
     });
-    input.addEventListener("change", function () { handleFiles(input.files); input.value = ""; });
+    /* Copy the chosen files first: clearing input.value empties input.files,
+       and handleFiles reads them after an await, so it saw an empty list. */
+    input.addEventListener("change", function () {
+      var chosen = Array.prototype.slice.call(input.files || []);
+      input.value = "";
+      handleFiles(chosen);
+    });
 
     /* dropping anywhere on the upload view also works */
     var view = document.getElementById("view-upload");
