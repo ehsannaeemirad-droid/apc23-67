@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سفارشات و وضعیت اقلام — فرم ۲۳ و فرم ۶۷</title>
+<link rel="stylesheet" href="css/app.css?v=1">
+</head>
+<body>
+
+<header class="appbar">
+  <div class="brand">
+    <span class="logo">۲۳<small>/</small>۶۷</span>
+    <div class="brandtext">
+      <h1>سفارشات و وضعیت اقلام</h1>
+      <p class="muted" id="runInfo">هنوز فایلی بارگذاری نشده است</p>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button data-view="upload" class="active">بارگذاری</button>
+    <button data-view="report">سفارشات</button>
+    <button data-view="dashboard">داشبورد</button>
+    <button data-view="quality">سلامت داده</button>
+  </nav>
+  <div class="actions">
+    <button id="btnSettings" class="ghost" title="تنظیمات و پشتیبان">تنظیمات</button>
+    <button id="btnPrint" class="ghost" title="چاپ صفحه">چاپ</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- ================= upload ================= -->
+  <section id="view-upload" class="view active">
+    <div class="dropwrap">
+      <div id="drop" class="drop" tabindex="0" role="button" aria-label="انتخاب یا رها کردن فایل‌های اکسل">
+        <div class="dropicon">⤓</div>
+        <p class="droptitle">فایل‌های اکسل فرم ۲۳ و فرم ۶۷ را اینجا رها کنید</p>
+        <p class="muted">یا کلیک کنید و هر دو فایل را با هم انتخاب کنید. ترتیب فرقی ندارد.</p>
+        <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsm" multiple hidden>
+      </div>
+      <div class="checklist" id="checklist"></div>
+    </div>
+    <div class="cards" id="uploadCards"></div>
+    <div class="privacy">
+      <strong>حریم خصوصی:</strong> فایل‌ها فقط در مرورگر همین دستگاه خوانده می‌شوند. هیچ داده‌ای به اینترنت فرستاده نمی‌شود.
+      این دستگاه با سرور گفتگو نمی‌کند؛ می‌توانید اتصال شبکه را قطع کنید و باز هم کار می‌کند.
+    </div>
+    <div class="hintbox">
+      <h3>چطور کار می‌کند</h3>
+      <ol>
+        <li>خروجی اکسل فرم ۲۳ و فرم ۶۷ را از سامانه بگیرید.</li>
+        <li>هر دو فایل را در کادر بالا رها کنید. نوع هر فایل از سرستون‌ها شناسایی می‌شود، نه از نام فایل.</li>
+        <li>گزارش «سفارشات» و «داشبورد» با همین فایل‌ها ساخته می‌شود؛ بارگذاری بعدی گزارش را به‌روز می‌کند.</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ================= report ================= -->
+  <section id="view-report" class="view">
+    <div class="toolbar">
+      <input type="search" id="repSearch" placeholder="جست‌وجو در همه ستون‌ها: شرح، شماره سفارش، MESC، متقاضی…" autocomplete="off">
+      <select id="repYear" title="سال شمسی"></select>
+      <select id="repStatus" title="وضعیت"></select>
+      <label class="chk"><input type="checkbox" id="repHideDrafts"> بدون پیش‌نویس</label>
+      <label class="chk"><input type="checkbox" id="repAnalysis"> ستون‌های تحلیلی</label>
+      <select id="repPageSize" title="تعداد سطر در صفحه">
+        <option value="50">۵۰ سطر</option>
+        <option value="100" selected>۱۰۰ سطر</option>
+        <option value="500">۵۰۰ سطر</option>
+      </select>
+      <button id="btnExport" class="primary">دانلود سفارشات.xlsx</button>
+    </div>
+    <div class="tablemeta" id="repMeta"></div>
+    <div class="tablebox">
+      <table id="repTable" class="grid">
+        <thead></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="pager" id="repPager"></div>
+  </section>
+
+  <!-- ================= dashboard ================= -->
+  <section id="view-dashboard" class="view">
+    <div class="toolbar">
+      <input type="search" id="dashSearch" placeholder="جست‌وجو: MESC، شرح کالا، شماره سفارش، شماره فرم ۲۳ یا ۶۷" autocomplete="off">
+      <select id="dashYear" title="سال شمسی"></select>
+      <select id="dashUnit" title="واحد تحویل گیرنده"></select>
+      <button id="dashReset" class="ghost">پاک کردن فیلترها</button>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <div id="mescCard" class="panel" hidden></div>
+    <div class="grid2">
+      <div class="panel">
+        <div class="panelhead">
+          <h2>بک‌لاگ و باقی‌مانده</h2>
+          <span class="muted">سطرهای باز، به ترتیب تأخیر</span>
+        </div>
+        <div class="tablebox short"><table class="grid small" id="backlogTable"><thead></thead><tbody></tbody></table></div>
+      </div>
+      <div class="panel">
+        <div class="panelhead">
+          <h2>تحویل ماهانه</h2>
+          <span class="muted" id="monthlyInfo"></span>
+        </div>
+        <div id="monthlyChart" class="chart"></div>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="panel">
+        <div class="panelhead"><h2>مصرف به تفکیک واحد</h2><span class="muted">بر اساس فرم ۶۷</span></div>
+        <div class="tablebox short"><table class="grid small" id="unitTable"><thead></thead><tbody></tbody></table></div>
+      </div>
+      <div class="panel">
+        <div class="panelhead"><h2>اقلام با بیشترین باقی‌مانده</h2><span class="muted">جمع سفارش منهای تحویل</span></div>
+        <div class="tablebox short"><table class="grid small" id="topRemaining"><thead></thead><tbody></tbody></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= quality ================= -->
+  <section id="view-quality" class="view">
+    <div class="toolbar">
+      <input type="search" id="qSearch" placeholder="جست‌وجو در فهرست مشکلات" autocomplete="off">
+    </div>
+    <div id="qualityBody"></div>
+  </section>
+
+</main>
+
+<!-- detail drawer -->
+<div id="drawer" class="drawer" hidden>
+  <div class="drawerhead">
+    <h2 id="drawerTitle">جزئیات سفارش</h2>
+    <button id="drawerClose" class="ghost">بستن ✕</button>
+  </div>
+  <div id="drawerBody" class="drawerbody"></div>
+</div>
+<div id="drawerBack" class="drawerback" hidden></div>
+
+<!-- settings -->
+<dialog id="settingsDlg" class="dlg">
+  <form method="dialog" class="dlgbody">
+    <h2>تنظیمات</h2>
+    <label class="chk"><input type="checkbox" id="setFaDigits"> نمایش اعداد با رقم فارسی</label>
+    <label class="chk"><input type="checkbox" id="setGregorian"> نمایش تاریخ میلادی در کنار شمسی</label>
+    <div class="dlgrow">
+      <button type="button" id="btnBackup" class="ghost">دریافت پشتیبان (JSON)</button>
+      <label class="ghost filebtn">بازگردانی پشتیبان<input type="file" id="restoreInput" accept=".json" hidden></label>
+      <button type="button" id="btnWipe" class="danger">پاک‌کردن همه داده‌های این دستگاه</button>
+    </div>
+    <p class="muted small">شماره نامه‌هایی که دستی وارد می‌کنید و تنظیمات، فقط در همین مرورگر ذخیره می‌شوند.</p>
+    <div class="dlgfoot"><button value="close" class="primary">بستن</button></div>
+  </form>
+</dialog>
+
+<div id="overlay" class="overlay" hidden>
+  <div class="spinner"></div>
+  <p id="overlayText">در حال خواندن فایل‌ها…</p>
+</div>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="js/i18n.fa.js"></script>
+<script src="js/util.js"></script>
+<script src="js/jalali.js"></script>
+<script src="js/dates.js"></script>
+<script src="js/schema.js"></script>
+<script src="js/read.js"></script>
+<script src="js/model.js"></script>
+<script src="js/store.js"></script>
+<script src="js/exportxlsx.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/dashboard.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

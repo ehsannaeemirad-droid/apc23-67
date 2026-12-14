@@ -1,0 +1,797 @@
+/* The engine: builds orders, lines, deliveries, links, measures, issues and the report rows.
+ * No DOM access here, so the same code runs in the browser and in the Node tests. */
+var App = App || {};
+
+App.model = (function () {
+  "use strict";
+  var U = App.util;
+  var D = App.dates;
+  var S = App.schema;
+
+  function normUnit(u) {
+    var n = U.normalizeFa(u);
+    if (!n) return "";
+    return S.unitAliases[n] || n;
+  }
+
+  function statusKind(raw) {
+    var n = U.normalizeFa(raw);
+    if (!n) return "unknown";
+    var map = {};
+    for (var k in S.statusMap) map[U.normalizeFa(k)] = S.statusMap[k];
+    if (map[n]) return map[n];
+    if (/رد|لغو|ابطال/.test(n)) return "cancelled";
+    if (/تایید نهایی/.test(n)) return "final";
+    if (/جریان/.test(n)) return "inprogress";
+    if (/ثبت/.test(n)) return "submitted";
+    if (/پیش نویس/.test(n)) return "draft";
+    return "unknown";
+  }
+
+  /** 'AD-23014409' or 23014409 -> '23014409'; anything not 8 digits starting 23 -> null */
+  function orderNoOf(v) {
+    var d = U.digitsOnly(v);
+    if (d.length === 8 && d.slice(0, 2) === "23") return d;
+    return null;
+  }
+
+  /** 12-digit request serial (7-digit center + tail 5 of the order number) -> order number key */
+  function tailOf(v) {
+    var d = U.digitsOnly(v);
+    if (d.length < 5) return null;
+    return d.slice(-5);
+  }
+
+  function parseApplicant(raw) {
+    var s = U.cellText(raw).replace(/\s+/g, " ").trim();
+    if (!s) return { name: "", title: "" };
+    var i = s.lastIndexOf("-");
+    if (i > 0) {
+      return { name: s.slice(0, i).trim(), title: s.slice(i + 1).trim() };
+    }
+    var parts = s.split("__");
+    if (parts.length > 1) return { name: parts[0].trim(), title: parts[1].trim() };
+    return { name: s, title: "" };
+  }
+
+  function isService(desc) {
+    var n = U.normalizeFa(desc);
+    for (var i = 0; i < S.serviceKeywords.length; i++) {
+      if (n.indexOf(U.normalizeFa(S.serviceKeywords[i])) !== -1) return true;
+    }
+    return false;
+  }
+
+  function isPseudoMesc(code, orderNo, lineNo) {
+    var d = U.digitsOnly(code);
+    if (d.length !== 14 || !orderNo || !lineNo) return false;
+    return d.slice(7, 12) === orderNo.slice(-5) && parseInt(d.slice(12), 10) === lineNo;
+  }
+
+  function qtyText(pairs) {
+    /* pairs: [{qty, unit}] -> {text, title, unit, mixed} */
+    var byUnit = {};
+    for (var i = 0; i < pairs.length; i++) {
+      var p = pairs[i];
+      if (!p || p.qty === null || p.qty === undefined || !isFinite(p.qty)) continue;
+      var key = normUnit(p.unit) || "";
+      if (!byUnit[key]) byUnit[key] = 0;
+      byUnit[key] += p.qty;
+    }
+    var keys = Object.keys(byUnit).filter(function (k) { return byUnit[k] !== 0; });
+    if (!keys.length) return { text: "", title: "", unit: "", mixed: false };
+    keys.sort(function (a, b) { return Math.abs(byUnit[b]) - Math.abs(byUnit[a]); });
+    var main = keys[0];
+    var text = U.fmtNum(byUnit[main]);
+    var title = keys.map(function (k) { return U.fmtNum(byUnit[k]) + " " + (k || "بدون واحد"); }).join(" — ");
+    return { text: text, title: title, unit: main, mixed: keys.length > 1 };
+  }
+
+  function addIssue(issues, code, severity, message, sample) {
+    var rec = issues[code];
+    if (!rec) {
+      rec = issues[code] = { code: code, severity: severity, count: 0, samples: [] };
+    }
+    rec.count++;
+    if (sample && rec.samples.length < 6 && rec.samples.indexOf(sample) === -1) rec.samples.push(sample);
+  }
+
+  function build(parsed, opts) {
+    opts = opts || {};
+    var letters = opts.letters || {};
+    var today = D.todayJalali();
+    var issues = {};
+    var unknownStatuses = {};
+
+    /* ---------------- orders ---------------- */
+    var orders = [];
+    var orderByNo = {};
+    var orderByForm = {};
+    var tailIndex = {};
+
+    var h23 = parsed.f23.header;
+    if (h23) {
+      for (var i = 0; i < h23.rows.length; i++) {
+        var r = h23.rows[i];
+        var formNumber = U.cellText(r.FormNumber);
+        if (!formNumber) continue;
+        if (orderByForm[formNumber]) continue;
+
+        var m = U.asciiDigits(formNumber).match(/^(\d{4})\s*\/\s*(\d+)$/);
+        var year = m ? +m[1] : 0;
+        var serial = m ? +m[2] : 0;
+        var status = U.cellText(r.FormStatus);
+        var kind = statusKind(status);
+        if (kind === "unknown" && U.normalizeFa(status)) unknownStatuses[status] = (unknownStatuses[status] || 0) + 1;
+
+        var orderNoRaw = U.cellText(r.shomarehparvandeh);
+        var orderNo = orderNoOf(orderNoRaw);
+        if (!orderNo && U.digitsOnly(orderNoRaw)) {
+          addIssue(issues, "BAD_ORDER_NO", "warn", "شماره پرونده خارج از قاعده ۸ رقمی است", formNumber);
+        }
+        var source = U.cellText(r.manbakharid) || "AD";
+
+        var createDate = D.fromCell(r.CreateDatePersian) || D.fromCell(r.CreateDate);
+        var acceptDate = D.fromCell(r.PersianAcceptanceDate);
+        if (D.isPlaceholder(acceptDate, S.placeholderDates)) acceptDate = null;
+
+        var needDate = D.fromCell(r.tarikh2niyaz) || D.fromCell(r.tarikhniyaz);
+        if (D.isPlaceholder(needDate, S.placeholderDates)) {
+          addIssue(issues, "PLACEHOLDER_DATE", "info", "تاریخ نیاز برابر مقدار پیش‌فرض سامانه است", formNumber);
+          needDate = null;
+        }
+
+        var person = parseApplicant(r.Applicant);
+        var purchaseType = U.cellText(r.noetayeh) || "";
+        var order = {
+          formNumber: formNumber,
+          year: year,
+          serial: serial,
+          status: status,
+          statusKind: kind,
+          statusReason: U.cellText(r.FormStatusReason),
+          creator: U.cellText(r.Creator),
+          applicantName: person.name,
+          applicantTitle: person.title,
+          createDate: createDate,
+          acceptDate: acceptDate,
+          needDate: needDate,
+          unit: U.cellText(r.jahatestefadeh_27),
+          purpose: U.cellText(r.jahatestefadeh) || U.cellText(r.tozihat2),
+          orderNo: orderNo,
+          source: source,
+          purchaseType: purchaseType,
+          purchaseLevel: U.cellText(r.satehkharid),
+          buyer: U.cellText(r.mamorkharid1),
+          urgency: U.cellText(r.foriatkharid),
+          lines: [],
+          lineByNo: {},
+          deliveredWith67: [],
+          vendor: "",
+          continuePurchase: "",
+          letterNo: orderNo && letters[orderNo] ? letters[orderNo] : "",
+          isCorrection: U.normalizeFa(r.bargdarkhastavaliyeh_22) === "true"
+        };
+        orders.push(order);
+        orderByForm[formNumber] = order;
+        if (orderNo) {
+          orderByNo[orderNo] = order;
+          var t = orderNo.slice(-5);
+          if (tailIndex[t]) tailIndex[t].push(orderNo); else tailIndex[t] = [orderNo];
+        }
+      }
+    }
+    /* a duplicate FormNumber keeps the first row */
+    var seen = {};
+    orders = orders.filter(function (o) {
+      if (seen[o.formNumber]) return false;
+      seen[o.formNumber] = 1;
+      return true;
+    });
+
+    /* ---------------- order lines ---------------- */
+    var orderLines = [];
+    var i23 = parsed.f23.items;
+    if (i23) {
+      for (var j = 0; j < i23.rows.length; j++) {
+        var lr = i23.rows[j];
+        var fn = U.cellText(lr.FormNumber);
+        var order = orderByForm[fn];
+        if (!order) {
+          addIssue(issues, "ORPHAN_CHILD", "warn", "سطر اقلام برای فرم ناشناخته", fn);
+          continue;
+        }
+        var desc = U.cellText(lr.sharhkala).replace(/\s+\n/g, "\n");
+        var qty = U.parseNum(lr.meghdar);
+        if (!desc && (qty === null || qty === 0)) {
+          addIssue(issues, "EMPTY_ITEM_ROW", "info", "سطر بدون شرح و مقدار حذف شد", fn);
+          continue;
+        }
+        var lineNoRaw = U.digitsOnly(lr.koamaliati);
+        var lineNo = lineNoRaw ? parseInt(lineNoRaw, 10) : order.lines.length + 1;
+        var line = {
+          order: order,
+          orderNo: order.orderNo,
+          formNumber: fn,
+          lineNo: lineNo,
+          key: (order.orderNo ? order.orderNo : "PENDING:" + fn) + "#" + lineNo,
+          desc: desc,
+          qty: qty,
+          unit: U.cellText(lr.vahedkala),
+          mescRaw: U.cellText(lr.shomaretabaghehbandi),
+          mesc: U.cellText(lr.shomaretabaghehbandi),
+          mescSource: "class",
+          isService: isService(desc),
+          delivered: 0,
+          inProgress: 0,
+          deliveredQty: [],
+          deliveredUnits: {},
+          unitMismatch: false,
+          links: []
+        };
+        order.lines.push(line);
+        if (!order.lineByNo[lineNo]) order.lineByNo[lineNo] = line;
+        orderLines.push(line);
+      }
+    }
+
+    /* serial sheet */
+    var s23 = parsed.f23.serial;
+    if (s23) {
+      for (var k = 0; k < s23.rows.length; k++) {
+        var sr = s23.rows[k];
+        var o2 = orderByForm[U.cellText(sr.FormNumber)];
+        if (!o2) continue;
+        o2.serial12 = U.cellText(sr.shoreserial1);
+        o2.center = U.cellText(sr.shomaremarkaz);
+        o2.itemCountHeader = U.parseNum(sr.tedadaghlam);
+      }
+    }
+
+    /* purchase sheet */
+    var p23 = parsed.f23.purchase;
+    if (p23) {
+      for (var q = 0; q < p23.rows.length; q++) {
+        var pr = p23.rows[q];
+        var o3 = orderByForm[U.cellText(pr.FormNumber)];
+        if (!o3) continue;
+        var vendor = U.cellText(pr.nameforoshandeh);
+        if (vendor && S.placeholderValues.indexOf(vendor) === -1) o3.vendor = vendor;
+        o3.continuePurchase = U.cellText(pr.ravalkharid);
+      }
+    }
+
+    /* ---------------- deliveries ---------------- */
+    var deliveries = [];
+    var deliveryByForm = {};
+    var h67 = parsed.f67.header;
+    if (h67) {
+      for (var a = 0; a < h67.rows.length; a++) {
+        var dr = h67.rows[a];
+        var dfn = U.cellText(dr.FormNumber);
+        if (!dfn) continue;
+        if (deliveryByForm[dfn]) continue;
+        var dstatus = U.cellText(dr.FormStatus);
+        var dkind = statusKind(dstatus);
+        if (dkind === "unknown" && U.normalizeFa(dstatus)) unknownStatuses[dstatus] = (unknownStatuses[dstatus] || 0) + 1;
+
+        var dApply = D.fromCell(dr.tarikh);
+        if (D.isPlaceholder(dApply, S.placeholderDates)) {
+          addIssue(issues, "PLACEHOLDER_DATE", "info", "تاریخ فرم ۶۷ برابر مقدار پیش‌فرض سامانه است", dfn);
+          dApply = null;
+        }
+        var dAccept = D.fromCell(dr.PersianAcceptanceDate);
+        if (D.isPlaceholder(dAccept, S.placeholderDates)) dAccept = null;
+
+        var dperson = parseApplicant(dr.Applicant);
+        var dv = {
+          formNumber: dfn,
+          status: dstatus,
+          statusKind: dkind,
+          statusReason: U.cellText(dr.FormStatusReason),
+          createDate: D.fromCell(dr.CreateDatePersian) || D.fromCell(dr.CreateDate),
+          acceptDate: dAccept,
+          applyDate: dApply,
+          applicantName: dperson.name,
+          applicantTitle: dperson.title,
+          receiver: U.cellText(dr.nametahvil),
+          personnel: U.cellText(dr.shomarepersoneli),
+          unit: U.cellText(dr.namevahed),
+          headerOrderNo: orderNoOf(dr.shomarehsefaresh),
+          source: U.cellText(dr.noekharid) || "AD",
+          tempReceipt: U.cellText(dr.shomaremovaghat),
+          warehouse: U.cellText(dr.shomarehanbar),
+          tedad: U.parseNum(dr.tedad),
+          note: U.cellText(dr.tozihat1lozom),
+          lines: []
+        };
+        deliveries.push(dv);
+        deliveryByForm[dfn] = dv;
+      }
+    }
+
+    /* ---------------- delivery lines + linking ---------------- */
+    var deliveryLines = [];
+    var i67 = parsed.f67.items;
+    var linkStats = { exact: 0, mesc: 0, desc: 0, orderOnly: 0, unlinked: 0, orderNotFound: 0, qtyConflict: 0 };
+
+    if (i67) {
+      for (var b = 0; b < i67.rows.length; b++) {
+        var line67 = i67.rows[b];
+        var lfn = U.cellText(line67.FormNumber);
+        var dv2 = deliveryByForm[lfn];
+        if (!dv2) {
+          addIssue(issues, "ORPHAN_CHILD", "warn", "سطر تحویل برای فرم ناشناخته", lfn);
+          continue;
+        }
+        var qH = U.parseNum(line67.quantity_1);
+        var qB = U.parseNum(line67.quantity);
+        var uH = U.cellText(line67.UNIT2);
+        var uB = U.cellText(line67.UNIT1);
+        var desc67 = U.cellText(line67.ITEMDESCRIPTION);
+
+        if (qH === null && qB === null && !uH && !uB && !desc67) {
+          continue; /* draft form with an empty row */
+        }
+        if (qH !== null && qB !== null && qH !== qB) {
+          linkStats.qtyConflict++;
+          addIssue(issues, "QTY_GROUP_CONFLICT", "info", "مقدار ستون H با ستون B برابر نیست (ستون H استفاده شد)", lfn);
+        }
+        var qty = qH !== null ? qH : qB;
+        var unit = uH || uB;
+
+        var mescD = U.cellText(line67.MESC);
+        var mescJ = U.cellText(line67.MESC_42);
+        if (mescD && mescJ && U.digitsOnly(mescD) !== U.digitsOnly(mescJ)) {
+          addIssue(issues, "MESC_CONFLICT", "info", "کد MESC در دو ستون اختلاف دارد (ستون D استفاده شد)", lfn);
+        }
+        var mesc = mescD || mescJ;
+
+        var lineNoRaw67 = U.cellText(line67.ITNO) || U.cellText(line67.ITNO_30);
+        var lineNo67 = lineNoRaw67 ? parseInt(U.digitsOnly(lineNoRaw67) || "0", 10) : null;
+
+        var refRaw = U.cellText(line67.shomaredarkhast);
+        var refDigits = U.digitsOnly(refRaw);
+        if (refRaw && refDigits.length > 8 && refDigits !== refRaw && refDigits.length < 12) {
+          addIssue(issues, "PRECISION_LOST", "info", "شماره درخواست کامل نیست؛ از پنج رقم آخر استفاده شد", lfn);
+        }
+
+        var orderNo = null;
+        if (refDigits.length === 8 && refDigits.slice(0, 2) === "23") orderNo = refDigits;
+        else if (refDigits.length > 8) {
+          var tail = refDigits.slice(-5);
+          var cand = tailIndex[tail];
+          if (cand && cand.length === 1) orderNo = cand[0];
+        }
+        if (!orderNo && dv2.headerOrderNo) orderNo = dv2.headerOrderNo;
+
+        var dline = {
+          delivery: dv2,
+          formNumber: lfn,
+          lineNo: lineNo67,
+          desc: desc67,
+          qty: qty,
+          unit: unit,
+          mesc: mesc,
+          refRaw: refRaw || U.cellText(line67.shomaredarkhast),
+          orderNo: orderNo,
+          orderLine: null,
+          confidence: "none",
+          statusKind: dv2.statusKind
+        };
+        deliveryLines.push(dline);
+        dv2.lines.push(dline);
+
+        /* ---- link ---- */
+        var targetOrder = orderNo ? orderByNo[orderNo] : null;
+        if (!orderNo) {
+          linkStats.unlinked++;
+          addIssue(issues, "UNLINKED_DELIVERY", "info", "تحویل بدون شماره سفارش (برداشت از انبار یا فرم بی‌مرجع)", lfn);
+          continue;
+        }
+        if (!targetOrder) {
+          linkStats.orderNotFound++;
+          addIssue(issues, "LINK_ORDER_NOT_IN_23", "info",
+            "شماره سفارش این تحویل در خروجی فرم ۲۳ نیست (معمولاً سفارش‌های قدیمی‌تر)", orderNo);
+          continue;
+        }
+        var target = lineNo67 !== null ? targetOrder.lineByNo[lineNo67] : null;
+        if (target) {
+          dline.orderLine = target;
+          dline.confidence = "exact";
+          linkStats.exact++;
+        } else {
+          var mDigits = U.digitsOnly(mesc);
+          if (mDigits) {
+            for (var c = 0; c < targetOrder.lines.length; c++) {
+              var cand2 = targetOrder.lines[c];
+              if (!cand2.mesc) continue;
+              if (U.digitsOnly(cand2.mesc) === mDigits) { target = cand2; dline.confidence = "mesc"; break; }
+            }
+          }
+          if (target) {
+            dline.orderLine = target;
+            linkStats.mesc++;
+          } else if (desc67 && targetOrder.lines.length) {
+            var best = null, bestScore = 0;
+            for (var e = 0; e < targetOrder.lines.length; e++) {
+              var sc = U.similarity(desc67, targetOrder.lines[e].desc);
+              if (sc > bestScore) { bestScore = sc; best = targetOrder.lines[e]; }
+            }
+            if (best && bestScore >= 0.6) {
+              target = best;
+              dline.orderLine = best;
+              dline.confidence = "desc";
+              linkStats.desc++;
+              addIssue(issues, "LINK_WEAK", "warn", "اتصال تحویل با تطبیق شرح انجام شد؛ بازبینی لازم است", lfn);
+            }
+          }
+          if (!dline.orderLine) {
+            linkStats.orderOnly++;
+            addIssue(issues, "LINK_UNALLOCATED", "warn", "سفارش شناخته شد ولی سطر متناظر پیدا نشد", lfn);
+          }
+        }
+
+        /* ---- MESC of the order line, from the delivery line ---- */
+        if (dline.orderLine && !dline.orderLine.mesc && mDigits) {
+          dline.orderLine.mesc = mesc;
+          dline.orderLine.mescSource = "f67";
+        }
+        dline.orderLine && dline.orderLine.links.push(dline);
+      }
+    }
+
+    /* ---------------- quantities per order line ---------------- */
+    for (var g = 0; g < orderLines.length; g++) {
+      var ol = orderLines[g];
+      ol.deliveredUnits = {};
+      for (var h = 0; h < ol.links.length; h++) {
+        var dl = ol.links[h];
+        var isFinal = dl.statusKind === "final";
+        var isProgress = dl.statusKind === "inprogress" || dl.statusKind === "submitted";
+        if (!isFinal && !isProgress) continue;
+        var q = dl.qty === null ? 0 : dl.qty;
+        var sameUnit = !normUnit(dl.unit) || !normUnit(ol.unit) || normUnit(dl.unit) === normUnit(ol.unit);
+        if (!sameUnit) {
+          var conv = null;
+          for (var cc = 0; cc < S.unitConversions.length; cc++) {
+            var t2 = S.unitConversions[cc];
+            if (normUnit(t2.from) === normUnit(dl.unit) && normUnit(t2.to) === normUnit(ol.unit)) { conv = t2.factor; break; }
+          }
+          if (conv) { q = q * conv; }
+          else {
+            ol.unitMismatch = true;
+            dl.unitMismatch = true;
+            addIssue(issues, "UNIT_MISMATCH", "warn", "واحد سفارش «" + ol.unit + "» و واحد تحویل «" + dl.unit + "» یکی نیست", ol.order.formNumber + " / سطر " + ol.lineNo);
+            continue;
+          }
+        }
+        if (isFinal) ol.delivered += q; else ol.inProgress += q;
+      }
+    }
+
+    /* ---------------- measures ---------------- */
+    function lineState(ol) {
+      if (!ol.order.orderNo) return "PENDING";
+      if (ol.qty === null) return "NODATA";
+      if (ol.unitMismatch) return "UNIT";
+      if (ol.delivered > ol.qty + 1e-9) return "OVER";
+      if (ol.qty > 0 && ol.delivered >= ol.qty - 1e-9) return "DONE";
+      if (ol.delivered > 0) return "PARTIAL";
+      return "OPEN";
+    }
+
+    for (var n = 0; n < orderLines.length; n++) {
+      var ln = orderLines[n];
+      ln.state = lineState(ln);
+      ln.remaining = ln.qty === null ? null : Math.max(ln.qty - ln.delivered, 0);
+      ln.fulfillment = ln.qty ? ln.delivered / ln.qty : null;
+      ln.ageDays = ln.order.createDate ? D.diffDays(today.jdn, ln.order.createDate.jdn) : null;
+      ln.overdueDays = null;
+      if (ln.order.needDate && ln.state !== "DONE") {
+        ln.overdueDays = Math.max(D.diffDays(today.jdn, ln.order.needDate.jdn), 0);
+      }
+      ln.mescIsPseudo = isPseudoMesc(ln.mesc, ln.orderNo, ln.lineNo);
+    }
+
+    /* ---------------- order aggregates ---------------- */
+    for (var p = 0; p < orders.length; p++) {
+      var od = orders[p];
+      od.active = od.statusKind !== "draft" && od.statusKind !== "cancelled";
+      od.isCorrection = !!(od.isCorrection && od.orderNo);
+      od.orderedPairs = od.lines.map(function (l) { return { qty: l.qty, unit: l.unit }; });
+      od.deliverPairs = [];
+      od.deliverNumbers = [];
+      od.deliverDescs = [];
+      od.lineDescs = [];
+      od.openLines = 0;
+      od.overdueLines = 0;
+      od.serviceLines = 0;
+      for (var z = 0; z < od.lines.length; z++) {
+        var l2 = od.lines[z];
+        if (l2.qty !== null) od.deliverPairs.push({ qty: l2.delivered, unit: l2.unit });
+        od.lineDescs.push(l2.desc);
+        if (l2.isService) od.serviceLines++;
+        if (l2.state === "OPEN" || l2.state === "PARTIAL" || l2.state === "PENDING" || l2.state === "UNIT") od.openLines++;
+        if (l2.overdueDays === null ? false : l2.overdueDays > 0) od.overdueLines++;
+        for (var y = 0; y < l2.links.length; y++) {
+          var ddl = l2.links[y];
+          if (ddl.statusKind !== "final") continue;
+          if (od.deliverNumbers.indexOf(ddl.formNumber) === -1) od.deliverNumbers.push(ddl.formNumber);
+          if (ddl.desc && od.deliverDescs.indexOf(ddl.desc) === -1) od.deliverDescs.push(ddl.desc);
+        }
+      }
+      if (!od.lines.length) {
+        od.state = !od.orderNo ? "PENDING" : "NODATA";
+      } else if (od.lines.every(function (l) { return l.state === "DONE"; })) od.state = "DONE";
+      else if (od.deliverPairs.some(function (x) { return x.qty > 0; })) od.state = "PARTIAL";
+      else od.state = !od.orderNo ? "PENDING" : "OPEN";
+
+      var q23 = qtyText(od.orderedPairs);
+      var q67 = qtyText(od.deliverPairs);
+      od.qty23 = q23;
+      od.qty67 = q67;
+
+      var firstDeliver = null;
+      for (var w = 0; w < od.lines.length; w++) {
+        for (var v = 0; v < od.lines[w].links.length; v++) {
+          var dl2 = od.lines[w].links[v];
+          if (dl2.statusKind !== "final") continue;
+          var dt = dl2.delivery.acceptDate || dl2.delivery.applyDate;
+          if (dt && (!firstDeliver || dt.jdn < firstDeliver.jdn)) firstDeliver = dt;
+        }
+      }
+      od.firstDelivery = firstDeliver;
+      od.leadTimeDays = (firstDeliver && od.acceptDate) ? D.diffDays(firstDeliver.jdn, od.acceptDate.jdn) : null;
+
+      /* display values for the 17-column report */
+      od.report = [
+        od.letterNo || "",
+        od.formNumber,
+        od.unit,
+        od.applicantTitle,
+        od.applicantName,
+        U.truncate(od.purpose, 140),
+        od.createDate ? D.jalaliStr(od.createDate) : "",
+        od.status,
+        q67.text,
+        q23.text,
+        od.deliverNumbers.join(" , "),
+        U.truncate(od.deliverDescs.join(" , "), 180),
+        U.truncate(od.lineDescs.join(" , "), 180),
+        od.orderNo ? od.source + "-" + od.orderNo : "",
+        od.acceptDate ? D.jalaliStr(od.acceptDate) : "",
+        od.acceptDate ? D.gregStr(od.acceptDate) : "",
+        ""
+      ];
+      od.reportMeta = [
+        { title: "شماره نامه دستی" },
+        { title: "شماره فرم ۲۳" },
+        { title: "جهت استفاده واحد" },
+        { title: "اداره/سمت متقاضی" },
+        { title: "نام متقاضی" },
+        { title: "شرح درخواست" },
+        { title: "تاریخ ایجاد (شمسی)" },
+        { title: "وضعیت — دلیل: " + (od.statusReason || "—") },
+        { title: od.qty67.title },
+        { title: od.qty23.title },
+        { title: "فرم‌های ۶۷ وابسته" },
+        { title: "شرح اقلام تحویل‌شده" },
+        { title: "شرح اقلام سفارش" },
+        { title: "شماره سفارش" },
+        { title: "تاریخ تایید نهایی (شمسی)" },
+        { title: "تاریخ تایید نهایی (میلادی)" },
+        {}
+      ];
+      od.analysis = [
+        String(od.serial || ""),
+        od.createDate ? D.jalaliStr(od.createDate) : "",
+        od.createDate ? D.gregStr(od.createDate) : "",
+        U.uniq(od.lines.map(function (l) { return normUnit(l.unit); })).join(" , "),
+        od.qty23.text && od.qty67.text ? U.pct((q67total(od) / q23total(od)) * 100) : "",
+        String(U.fmtNum(q23total(od) - q67total(od))),
+        App.i18n.state[od.state] || od.state,
+        od.buyer,
+        od.purchaseLevel,
+        od.urgency
+      ];
+      od.search = U.normalizeFa([
+        od.formNumber, od.orderNo, od.letterNo, od.unit, od.applicantName, od.applicantTitle,
+        od.purpose, od.status, od.statusReason, od.buyer, od.purchaseLevel, od.vendor,
+        od.deliverNumbers.join(" "), od.lineDescs.join(" "), od.deliverDescs.join(" ")
+      ].join(" "));
+    }
+
+    function q23total(o) {
+      var t = 0;
+      for (var i2 = 0; i2 < o.lines.length; i2++) if (o.lines[i2].qty !== null) t += o.lines[i2].qty;
+      return t;
+    }
+    function q67total(o) {
+      var t = 0;
+      for (var i3 = 0; i3 < o.lines.length; i3++) t += o.lines[i3].delivered || 0;
+      return t;
+    }
+
+    /* ---------------- MESC rollup (real codes only) ---------------- */
+    var mescMap = {};
+    function mescRec(code) {
+      if (!mescMap[code]) {
+        mescMap[code] = {
+          code: code, ordered: 0, delivered: 0, inProgress: 0, remaining: 0,
+          unlinkedIssued: 0, orders: {}, orderCount: 0, lineCount: 0,
+          lastOrder: null, lastDelivery: null, leadTimes: [], units: {},
+          desc: "", isPseudo: false
+        };
+      }
+      return mescMap[code];
+    }
+    for (var m2 = 0; m2 < orderLines.length; m2++) {
+      var l3 = orderLines[m2];
+      if (!l3.mesc) continue;
+      var code = U.digitsOnly(l3.mesc) || U.cellText(l3.mesc);
+      var rec = mescRec(code);
+      rec.isPseudo = rec.isPseudo || l3.mescIsPseudo;
+      if (!rec.desc && l3.desc) rec.desc = l3.desc;
+      rec.lineCount++;
+      rec.ordered += l3.qty || 0;
+      rec.delivered += l3.delivered || 0;
+      rec.inProgress += l3.inProgress || 0;
+      rec.remaining += l3.remaining || 0;
+      rec.orders[l3.formNumber] = 1;
+      rec.units[normUnit(l3.unit)] = 1;
+      if (l3.order.createDate && (!rec.lastOrder || l3.order.createDate.jdn > rec.lastOrder.jdn)) rec.lastOrder = l3.order.createDate;
+      if (l3.order.leadTimeDays !== null && l3.order.leadTimeDays !== undefined) rec.leadTimes.push(l3.order.leadTimeDays);
+      for (var L = 0; L < l3.links.length; L++) {
+        var dl3 = l3.links[L];
+        if (dl3.statusKind !== "final") continue;
+        var dd = dl3.delivery.acceptDate || dl3.delivery.applyDate;
+        if (dd && (!rec.lastDelivery || dd.jdn > rec.lastDelivery.jdn)) rec.lastDelivery = dd;
+      }
+    }
+    for (var m3 = 0; m3 < deliveryLines.length; m3++) {
+      var d4 = deliveryLines[m3];
+      if (d4.orderLine) continue;
+      if (!d4.mesc) continue;
+      var code2 = U.digitsOnly(d4.mesc) || U.cellText(d4.mesc);
+      var rec2 = mescRec(code2);
+      if (d4.statusKind === "final") rec2.unlinkedIssued += d4.qty || 0;
+      if (!rec2.desc && d4.desc) rec2.desc = d4.desc;
+    }
+    for (var key in mescMap) {
+      var rec3 = mescMap[key];
+      rec3.orderCount = Object.keys(rec3.orders).length;
+      rec3.avgLead = rec3.leadTimes.length ? U.sum(rec3.leadTimes) / rec3.leadTimes.length : null;
+      rec3.multiUnit = Object.keys(rec3.units).length > 1;
+    }
+
+    /* ---------------- counters, KPIs, dashboard data ---------------- */
+    var stats = {
+      orders: orders.length,
+      orderLines: orderLines.length,
+      deliveries: deliveries.length,
+      deliveryLines: deliveryLines.length,
+      formsWithItems: orders.filter(function (o) { return o.lines.length; }).length,
+      formsWithoutItems: orders.filter(function (o) { return !o.lines.length; }).length,
+      withOrderNo: orders.filter(function (o) { return !!o.orderNo; }).length,
+      pendingOrderNo: orders.filter(function (o) { return !o.orderNo; }).length,
+      final: orders.filter(function (o) { return o.statusKind === "final"; }).length,
+      draft: orders.filter(function (o) { return o.statusKind === "draft"; }).length,
+      cancelled: orders.filter(function (o) { return o.statusKind === "cancelled"; }).length,
+      inprogress: orders.filter(function (o) { return o.statusKind === "inprogress" || o.statusKind === "submitted"; }).length,
+      deliveriesFinal: deliveries.filter(function (d) { return d.statusKind === "final"; }).length,
+      deliveriesInProgress: deliveries.filter(function (d) { return d.statusKind === "inprogress" || d.statusKind === "submitted"; }).length,
+      deliveriesCancelled: deliveries.filter(function (d) { return d.statusKind === "cancelled"; }).length,
+      ordersWithDelivery: orders.filter(function (o) { return o.deliverNumbers.length; }).length,
+      services: orderLines.filter(function (l) { return l.isService; }).length,
+      unitMismatch: orderLines.filter(function (l) { return l.unitMismatch; }).length,
+      noMesc: orderLines.filter(function (l) { return !l.mesc; }).length,
+      linked: linkStats
+    };
+
+    var kpis = (function () {
+      var openOrders = orders.filter(function (o) { return o.active && o.orderNo && o.openLines > 0; }).length;
+      var openLines = orderLines.filter(function (l) {
+        return l.order.active && l.order.orderNo && (l.state === "OPEN" || l.state === "PARTIAL" || l.state === "UNIT");
+      }).length;
+      var overdue = orderLines.filter(function (l) { return l.overdueDays !== null && l.overdueDays > 0 && l.state !== "DONE"; }).length;
+      var dSum = 0, oSum = 0;
+      for (var i4 = 0; i4 < orderLines.length; i4++) {
+        var l4 = orderLines[i4];
+        if (l4.unitMismatch || l4.isService) continue;
+        if (l4.qty === null) continue;
+        oSum += l4.qty; dSum += l4.delivered;
+      }
+      var unlinked = deliveryLines.filter(function (dl4) { return !dl4.orderLine && !dl4.orderNo; }).length;
+      var orderNotFound = deliveryLines.filter(function (dl4) { return dl4.orderNo && !dl4.orderLine; }).length;
+      return {
+        openOrders: openOrders,
+        openLines: openLines,
+        overdue: overdue,
+        fulfillment: oSum ? dSum / oSum : null,
+        unlinkedLines: unlinked,
+        unlinkedForms: deliveries.filter(function (d5) { return d5.lines.length && d5.lines.every(function (x) { return !x.orderLine; }); }).length,
+        orderNotFoundLines: orderNotFound,
+        pendingOrderNo: stats.pendingOrderNo,
+        issueCount: Object.keys(issues).length
+      };
+    })();
+
+    /* distinct filter lists */
+    var years = U.uniq(orders.map(function (o) { return o.year; }).filter(function (y2) { return y2 > 0; }))
+      .sort(function (a2, b2) { return b2 - a2; });
+    var deliveryUnits = U.uniq(deliveries.map(function (d6) { return U.normalizeFa(d6.unit) ? d6.unit : ""; })
+      .filter(Boolean)).sort();
+    var statuses = U.uniq(orders.map(function (o) { return o.status; }).filter(Boolean)).sort();
+
+    /* monthly deliveries (count of final forms) */
+    var monthly = {};
+    for (var d7 = 0; d7 < deliveries.length; d7++) {
+      var dv3 = deliveries[d7];
+      if (dv3.statusKind !== "final") continue;
+      var when = dv3.acceptDate || dv3.applyDate;
+      if (!when) continue;
+      var mk = D.monthKey(when);
+      if (!monthly[mk]) monthly[mk] = { key: mk, year: when.jy, month: when.jm, forms: 0 };
+      monthly[mk].forms++;
+    }
+
+    /* consumption per receiving unit */
+    var unitTotals = {};
+    for (var d8 = 0; d8 < deliveries.length; d8++) {
+      var dv4 = deliveries[d8];
+      if (dv4.statusKind !== "final") continue;
+      var un = U.normalizeFa(dv4.unit) ? dv4.unit : "نامشخص";
+      if (!unitTotals[un]) unitTotals[un] = { unit: un, forms: 0, lines: 0, withOrder: 0 };
+      unitTotals[un].forms++;
+      unitTotals[un].lines += dv4.lines.length;
+      if (dv4.lines.some(function (x2) { return !!x2.orderLine; })) unitTotals[un].withOrder++;
+    }
+
+    var result = {
+      generatedAt: new Date().toISOString(),
+      today: today,
+      files: parsed.fileInfo,
+      warnings: parsed.warnings || [],
+      errors: parsed.errors || [],
+      orders: orders,
+      orderLines: orderLines,
+      deliveries: deliveries,
+      deliveryLines: deliveryLines,
+      orderByNo: orderByNo,
+      deliveryByForm: deliveryByForm,
+      mescMap: mescMap,
+      issues: issues,
+      unknownStatuses: unknownStatuses,
+      stats: stats,
+      kpis: kpis,
+      years: years,
+      statuses: statuses,
+      deliveryUnits: deliveryUnits,
+      monthly: monthly,
+      unitTotals: unitTotals,
+      linkStats: linkStats
+    };
+
+    /* sorted report rows: newest form first (year, then numeric serial) */
+    result.reportSorted = orders.slice().sort(function (a3, b3) {
+      if (a3.year !== b3.year) return b3.year - a3.year;
+      if (a3.serial !== b3.serial) return b3.serial - a3.serial;
+      return a3.formNumber < b3.formNumber ? 1 : -1;
+    });
+    result.reportSorted.forEach(function (o4, idx) { o4.report[16] = String(idx + 1); });
+
+    return result;
+  }
+
+  return {
+    build: build,
+    statusKind: statusKind,
+    orderNoOf: orderNoOf,
+    isPseudoMesc: isPseudoMesc,
+    isService: isService,
+    normUnit: normUnit,
+    parseApplicant: parseApplicant,
+    qtyText: qtyText
+  };
+})();

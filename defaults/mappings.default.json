@@ -1,0 +1,27 @@
+{
+  "_readme": "Default mapping tables. Non-sensitive values only. Edit and copy into the app's IndexedDB through the settings backup, or change js/schema.js defaults.",
+  "unitAliases": {
+    "عدد.": "عدد",
+    ".عدد": "عدد",
+    "قطعه": "عدد",
+    "مترمربع": "متر مربع",
+    "کیلو گرم": "کیلوگرم",
+    "میلی‌لیتر": "میلی لیتر",
+    "متر مکعب": "متر مکعب"
+  },
+  "unitConversions": [],
+  "statusMap": {
+    "پیش نویس": "draft",
+    "ثبت": "submitted",
+    "در جریان": "inprogress",
+    "تایید نهایی": "final",
+    "ابطال": "cancelled",
+    "لغو": "cancelled",
+    "رد": "cancelled"
+  },
+  "placeholderDates": ["1398/02/14", "1398/04/01"],
+  "serviceKeywords": [
+    "نصب", "راه اندازی", "کابل کشی", "لوله گذاری", "تعمیر", "خرابی",
+    "برنامه نرم افزاری", "اجرا", "سرویس", "کالیبراسیون", "تست", "بازرسی"
+  ]
+}

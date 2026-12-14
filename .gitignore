@@ -1,0 +1,18 @@
+# Real exports — never commit, never publish. git keeps this folder out of history.
+private-data/
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+tests/real*/
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+
+# local notes and attachments that contain real sample rows
+.cloud-attachments/
+explanation.md
+docs/screen*.png
+__pycache__/
+*.pyc
