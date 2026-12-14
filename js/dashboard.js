@@ -169,11 +169,13 @@ App.dashboard = (function () {
     var hiddenMonths = allMonths.length - months.length;
     var max = Math.max.apply(null, months.map(function (m) { return m.forms; }).concat([1]));
     document.getElementById("monthlyChart").innerHTML = months.length
-      ? months.map(function (m) {
-          var h = Math.max(2, Math.round((m.forms / max) * 150));
+      ? months.map(function (m, i) {
+          var h = Math.max(3, Math.round((m.forms / max) * 150));
+          /* a label on every third month keeps 30 columns readable */
+          var lab = (i % 3 === 0 || i === months.length - 1) ? String(m.month) : "";
           return '<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center">' +
             '<div class="bar" style="height:' + h + 'px;width:100%" title="' + esc(m.key) + " · " + num(m.forms) + ' فرم"></div>' +
-            '<div class="barlab">' + esc(String(m.month)) + "</div></div>";
+            '<div class="barlab">' + esc(lab) + "</div></div>";
         }).join("")
       : '<p class="muted">تحویل تایید‌شده‌ای با این فیلترها نیست.</p>';
     document.getElementById("monthlyInfo").textContent = months.length
