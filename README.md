@@ -3,6 +3,8 @@
 A static web app. Drop the two Excel exports (Form 23 = purchase request, Form 67 = goods delivery)
 onto one page. The browser reads them locally and shows a Persian (RTL) report and dashboard.
 
+**Live:** https://ehsannaeemirad-droid.github.io/apc23-67/
+
 **No server, no build step, no network call at runtime.** The uploaded data never leaves the browser.
 
 ---
