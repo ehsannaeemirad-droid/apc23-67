@@ -85,7 +85,16 @@ node scripts/make-xlsx.js <23.xlsx> <67.xlsx>   # or two paths you give
 
 It writes `گزارش-سفارشات-<1405-09-23>.xlsx` in the project folder, with the same four sheets:
 `سفارشات` (17 columns, one row per order), `ردیف‌های سفارش`, `ردیف‌های تحویل`, `سلامت داده`.
+Every sheet opens right-to-left. Count columns are real numbers with `#,##0`, and
+`تاریخ میلادی (از فرم 23)` is a real date cell with `yyyy-mm-dd`.
+The Jalali date columns stay text: Excel has no Jalali calendar, so a date serial would show the wrong day.
 The file holds real data, so `.gitignore` keeps `*.xlsx` out of git.
+
+Check the workbook the way Excel reads it (OOXML parts + openpyxl):
+
+```bash
+python scripts/check-xlsx.py "گزارش-سفارشات-1405-09-23.xlsx"    # needs: pip install openpyxl
+```
 
 ## Tests
 

@@ -62,7 +62,10 @@ const wb = App.exportxlsx.build(model);
 const now = App.dates.todayJalali();
 const p2 = (n) => (n < 10 ? "0" : "") + n;
 const out = path.join(root, "گزارش-سفارشات-" + now.jy + "-" + p2(now.jm) + "-" + p2(now.jd) + ".xlsx");
-const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx", compression: true });
+const browserName = App.exportxlsx.fileName(); /* the name the page gives the same file */
+/* same write options as the browser button, so the two files cannot drift apart */
+const opts = Object.assign({ type: "buffer" }, App.exportxlsx.writeOptions());
+const buf = XLSX.write(wb, opts);
 fs.writeFileSync(out, buf);
 
 console.log("فایل ساخته شد: " + path.basename(out));
