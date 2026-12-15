@@ -11,7 +11,7 @@ App.ui = (function () {
   var lastParsed = null;
   var settings = { faDigits: false, gregorian: false };
   var letters = {};
-  var state = { q: "", year: "", status: "", hideDrafts: true, analysis: false, page: 0, pageSize: 100 };
+  var state = { q: "", year: "", status: "", hideDrafts: true, page: 0, pageSize: 100 };
 
   function num(n) {
     var s = U.fmtNum(n);
@@ -136,11 +136,10 @@ App.ui = (function () {
       return;
     }
     var headers = I.reportHeaders.slice();
-    if (state.analysis) headers = headers.concat(I.analysisHeaders);
 
     thead.innerHTML = "<tr>" + headers.map(function (h, i) {
       var extra = "";
-      if (i === 1 || i === 7 || i === 9 || i === 13 || i === 16) extra = ' class="num"';
+      if (i === 0 || i === 7) extra = ' class="num"';
       return "<th" + extra + ">" + esc(h) + "</th>";
     }).join("") + "</tr>";
 
@@ -155,11 +154,6 @@ App.ui = (function () {
       var tds = [];
       for (var c = 0; c < I.reportHeaders.length; c++) {
         tds.push(cellHtml(o, c));
-      }
-      if (state.analysis) {
-        for (var a = 0; a < I.analysisHeaders.length; a++) {
-          tds.push('<td class="num">' + esc(o.analysis[a] || "") + "</td>");
-        }
       }
       return '<tr data-idx="' + (start + idx) + '">' + tds.join("") + "</tr>";
     }).join("");
@@ -184,7 +178,7 @@ App.ui = (function () {
     if (note) {
       var filled = 0;
       for (var fi = 0; fi < model.reportSorted.length; fi++) {
-        if (model.reportSorted[fi].report[0]) filled++;
+        if (model.reportSorted[fi].report[3]) filled++;
       }
       note.hidden = false;
       note.innerHTML = "<strong>ستون «شماره نامه»:</strong> در فایل‌های خروجی فرم ۲۳ و فرم ۶۷ هیچ ستونی برای شماره نامه نیست، پس این ستون از خود فایل پر نمی‌شود. " +
@@ -195,43 +189,35 @@ App.ui = (function () {
     renderPager(rows.length, pages, start);
   }
 
+  /* the 13 report columns; a missing value stays an empty cell, never a dash */
   function cellHtml(o, c) {
     switch (c) {
       case 0:
-        return td("letter", esc(o.report[0] || "—"), o.reportMeta[0].title);
+        return '<td class="num">' + esc(settings.faDigits ? U.faDigits(o.report[0]) : o.report[0]) + "</td>";
       case 1:
-        return '<td class="num"><strong>' + esc(o.report[1]) + "</strong></td>";
+        return '<td class="num"><strong>' + esc(o.report[1] || "") + "</strong></td>";
       case 2:
-        return td("unit", esc(o.report[2] || ""), o.reportMeta[2].title);
+        return td("", esc(o.report[2] || ""), o.reportMeta[2].title);
       case 3:
-        return td("", esc(o.report[3] || ""), o.reportMeta[3].title);
+        return td("letter", esc(o.report[3] || ""), o.reportMeta[3].title);
       case 4:
-        return td("", esc(o.report[4] || ""), o.reportMeta[4].title);
+        return '<td><div class="wrap2" title="' + esc(o.report[4]) + '">' + esc(o.report[4] || "") + "</div></td>";
       case 5:
-        return '<td><div class="wrap2" title="' + esc(o.report[5]) + '">' + esc(o.report[5] || "") + "</div></td>";
+        return td("unit", esc(o.report[5] || ""), o.reportMeta[5].title);
       case 6:
-        return '<td class="num">' + esc(displayJalali(o.createDate, o.report[6])) + "</td>";
+        return td("", esc(o.report[6] || ""), o.reportMeta[6].title);
       case 7:
-        return '<td class="num">' + statusBadge(o) + "</td>";
+        return '<td class="num">' + esc(displayJalali(o.createDate, o.report[7])) + "</td>";
       case 8:
-        return '<td class="num" title="' + esc(o.qty67.title) + '">' + esc(o.report[8] || "") +
-          (o.qty67.mixed ? ' <span class="badge b-warn">چند واحد</span>' : "") + "</td>";
+        return '<td>' + statusBadge(o) + "</td>";
       case 9:
-        return '<td class="num" title="' + esc(o.qty23.title) + '">' + esc(o.report[9] || "") + "</td>";
+        return td("", esc(o.report[9] || ""), o.reportMeta[9].title);
       case 10:
-        return td("mono", esc(o.report[10] || ""), "فرم‌های ۶۷ وابسته");
+        return '<td><div class="wrap2" title="' + esc(o.report[10]) + '">' + esc(o.report[10] || "") + "</div></td>";
       case 11:
-        return '<td><div class="wrap2" title="' + esc(o.report[11]) + '">' + esc(o.report[11] || "") + "</div></td>";
+        return td("mono", esc(o.report[11] || ""), o.reportMeta[11].title);
       case 12:
-        return '<td><div class="wrap2" title="' + esc(o.report[12]) + '">' + esc(o.report[12] || "") + "</div></td>";
-      case 13:
-        return td("mono", esc(o.report[13] || ""), o.reportMeta[13].title);
-      case 14:
-        return '<td class="num">' + esc(o.report[14] || "") + "</td>";
-      case 15:
-        return '<td class="num mono">' + esc(o.report[15] || "") + "</td>";
-      case 16:
-        return '<td class="num">' + esc(settings.faDigits ? U.faDigits(o.report[16]) : o.report[16]) + "</td>";
+        return td("mono", esc(o.report[12] || ""), o.reportMeta[12].title);
       default:
         return "<td></td>";
     }
@@ -494,7 +480,6 @@ App.ui = (function () {
     document.getElementById("repYear").onchange = function (e) { state.year = e.target.value; state.page = 0; renderReport(); };
     document.getElementById("repStatus").onchange = function (e) { state.status = e.target.value; state.page = 0; renderReport(); };
     document.getElementById("repHideDrafts").onchange = function (e) { state.hideDrafts = e.target.checked; state.page = 0; renderReport(); };
-    document.getElementById("repAnalysis").onchange = function (e) { state.analysis = e.target.checked; renderReport(); };
     document.getElementById("repPageSize").onchange = function (e) { state.pageSize = +e.target.value; state.page = 0; renderReport(); };
     document.getElementById("repHideDrafts").checked = state.hideDrafts;
     document.getElementById("repPageSize").value = String(state.pageSize);

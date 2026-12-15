@@ -14,12 +14,15 @@ onto one page. The browser reads them locally and shows a Persian (RTL) report a
 | Page | Content |
 |---|---|
 | **بارگذاری** | Drop zone, sheet detection per form, row counts, KPI cards |
-| **سفارشات** | The fixed 17-column order report: search, year/status filter, row detail, `.xlsx` export |
-| **داشبورد** | KPIs, MESC card (ordered / delivered / remaining), backlog by delay, monthly deliveries, consumption per unit, top remaining |
+| **سفارشات** | The fixed 13-column order report: search, year/status filter, row detail, `.xlsx` export |
 | **سلامت داده** | Every data-quality code with counts and examples, linking statistics |
 
-The 17 report headers are exactly the ones in `docs/SPEC.md`, including the Arabic `ي` in
-`تاريخ`, `وضعيت`, `رديف`.
+The 13 report columns, in order: `رديف`, `شماره فرم`, `متقاضی/نام`, `شماره نامه`, `پروژه / واحد`,
+`واحد`, `متقاضی/اداره`, `تاريخ صدور`, `وضعيت`, `واحد کالا`, `شرح`, `شماره 67M`, `شماره سفارش`.
+The Arabic `ي` in `تاريخ`, `وضعيت`, `رديف` is kept. A value with no source stays blank.
+
+The dashboard code is still in the project (`js/dashboard.js`, `js/model.js` measures, MESC rollup),
+but its tab is hidden for now. Upload shows the 13-column table only.
 
 ## Use
 
@@ -27,7 +30,7 @@ The 17 report headers are exactly the ones in `docs/SPEC.md`, including the Arab
 2. Open the app (GitHub Pages URL, or `index.html` on this computer).
 3. Drop both files. Order does not matter, and one merged workbook also works.
 4. The report appears. **Upload again next week and the report is rebuilt from the new files.**
-5. `دانلود سفارشات.xlsx` builds the workbook in the browser and saves it.
+5. `دانلود سفارشات.xlsx` on the **سفارشات** tab builds the workbook in the browser and saves it.
 
 Opening `index.html` directly from disk works (no modules, no CORS, no fonts from the internet).
 
@@ -83,10 +86,10 @@ node scripts/make-xlsx.js                       # reads private-data/23.xlsx and
 node scripts/make-xlsx.js <23.xlsx> <67.xlsx>   # or two paths you give
 ```
 
-It writes `گزارش-سفارشات-<1405-09-23>.xlsx` in the project folder, with the same four sheets:
-`سفارشات` (17 columns, one row per order), `ردیف‌های سفارش`, `ردیف‌های تحویل`, `سلامت داده`.
-Every sheet opens right-to-left. Count columns are real numbers with `#,##0`, and
-`تاریخ میلادی (از فرم 23)` is a real date cell with `yyyy-mm-dd`.
+It writes `گزارش-سفارشات-<1405-09-24>.xlsx` in the project folder, with the same four sheets:
+`سفارشات` (the 13 columns, one row per order), `ردیف‌های سفارش`, `ردیف‌های تحویل`, `سلامت داده`.
+Every sheet opens right-to-left. In `سفارشات`, `رديف` is a real number and every other cell is text;
+a blank value stays a blank cell. The detail sheets keep their quantity columns as numbers with `#,##0`.
 The Jalali date columns stay text: Excel has no Jalali calendar, so a date serial would show the wrong day.
 The file holds real data, so `.gitignore` keeps `*.xlsx` out of git.
 
@@ -123,6 +126,6 @@ git config core.hooksPath scripts/hooks
 - The exported `.xlsx` stores the right-to-left sheet view on all four sheets. The Jalali date columns stay text, because Excel has no Jalali calendar.
 - The monthly delivery chart draws at most the last 30 months and says so in its label.
 
-- Because the two exports cover different time windows, most Form 67 lines point at orders that are not in the Form 23 file. The dashboard shows this as «سفارش در فایل ۲۳ نیست»; remaining quantities are only meaningful for linked orders.
+- Because the two exports cover different time windows, most Form 67 lines point at orders that are not in the Form 23 file. The data-quality page reports them as `LINK_ORDER_NOT_IN_23`; remaining quantities are only meaningful for linked orders.
 - The correction chain (`اصلاحیه`) is implemented but the current data never sets the flag, so it is untested on real rows.
 - Unit conversions are empty by default on purpose: you fill them in `defaults/mappings.default.json` if you want them.

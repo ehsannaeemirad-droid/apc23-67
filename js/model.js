@@ -563,44 +563,43 @@ App.model = (function () {
       od.firstDelivery = firstDeliver;
       od.leadTimeDays = (firstDeliver && od.acceptDate) ? D.diffDays(firstDeliver.jdn, od.acceptDate.jdn) : null;
 
-      /* display values for the 17-column report */
+      /* the 13 report columns: (رديف, شماره فرم, متقاضی/نام, شماره نامه, پروژه / واحد,
+       * واحد, متقاضی/اداره, تاريخ صدور, وضعيت, واحد کالا, شرح, شماره 67M, شماره سفارش).
+       * A value with no source stays "" on purpose. */
+      var itemUnits = [];
+      od.lines.forEach(function (lu) {
+        var un = normUnit(lu.unit);
+        if (un && itemUnits.indexOf(un) === -1) itemUnits.push(un);
+      });
       od.report = [
-        od.letterNo || "",
-        od.formNumber,
-        od.unit,
-        od.applicantTitle,
-        od.applicantName,
-        U.truncate(od.purpose, 140),
-        od.createDate ? D.jalaliStr(od.createDate) : "",
-        od.status,
-        q67.text,
-        q23.text,
-        od.deliverNumbers.join(" , "),
-        U.truncate(od.deliverDescs.join(" , "), 180),
-        U.truncate(od.lineDescs.join(" , "), 180),
-        od.orderNo ? od.source + "-" + od.orderNo : "",
-        od.acceptDate ? D.jalaliStr(od.acceptDate) : "",
-        od.acceptDate ? D.gregStr(od.acceptDate) : "",
-        ""
+        "",                                                    /* 0 رديف: filled after sorting */
+        od.formNumber,                                          /* 1 شماره فرم */
+        od.applicantName,                                       /* 2 متقاضی/نام */
+        od.letterNo || "",                                      /* 3 شماره نامه */
+        U.truncate(od.purpose, 140),                            /* 4 پروژه / واحد */
+        od.unit,                                                /* 5 واحد */
+        od.applicantTitle,                                      /* 6 متقاضی/اداره */
+        od.createDate ? D.jalaliStr(od.createDate) : "",       /* 7 تاريخ صدور */
+        od.status,                                              /* 8 وضعيت */
+        itemUnits.join(" , "),                                  /* 9 واحد کالا */
+        U.truncate(od.lineDescs.join(" , "), 180),              /* 10 شرح */
+        od.deliverNumbers.join(" , "),                          /* 11 شماره 67M */
+        od.orderNo ? od.source + "-" + od.orderNo : ""          /* 12 شماره سفارش */
       ];
       od.reportMeta = [
-        { title: "شماره نامه دستی" },
+        {},
         { title: "شماره فرم ۲۳" },
+        { title: "نام متقاضی" },
+        { title: "شماره نامه دستی" },
+        { title: "شرح درخواست" },
         { title: "جهت استفاده واحد" },
         { title: "اداره/سمت متقاضی" },
-        { title: "نام متقاضی" },
-        { title: "شرح درخواست" },
         { title: "تاریخ ایجاد (شمسی)" },
         { title: "وضعیت — دلیل: " + (od.statusReason || "—") },
-        { title: od.qty67.title },
-        { title: od.qty23.title },
-        { title: "فرم‌های ۶۷ وابسته" },
-        { title: "شرح اقلام تحویل‌شده" },
+        { title: "واحد اقلام سفارش" },
         { title: "شرح اقلام سفارش" },
-        { title: "شماره سفارش" },
-        { title: "تاریخ تایید نهایی (شمسی)" },
-        { title: "تاریخ تایید نهایی (میلادی)" },
-        {}
+        { title: "فرم‌های ۶۷ وابسته" },
+        { title: "شماره سفارش" }
       ];
       od.analysis = [
         String(od.serial || ""),
@@ -794,7 +793,7 @@ App.model = (function () {
       if (a3.serial !== b3.serial) return b3.serial - a3.serial;
       return a3.formNumber < b3.formNumber ? 1 : -1;
     });
-    result.reportSorted.forEach(function (o4, idx) { o4.report[16] = String(idx + 1); });
+    result.reportSorted.forEach(function (o4, idx) { o4.report[0] = String(idx + 1); });
 
     return result;
   }

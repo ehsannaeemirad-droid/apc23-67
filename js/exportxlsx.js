@@ -55,15 +55,12 @@ App.exportxlsx = (function () {
     opts = opts || {};
     var rows = opts.rows || model.reportSorted;
 
-    /* ---- orders: the fixed 17 columns ---- */
+    /* ---- orders: the fixed 13 columns; blank values stay blank cells ---- */
     var aoa = [App.i18n.reportHeaders.slice()];
     for (var i = 0; i < rows.length; i++) {
       var o = rows[i];
       var line = o.report.map(blank);
-      line[8] = numCell(o.report[8]);
-      line[9] = numCell(o.report[9]);
-      line[15] = dateCell(o.acceptDate); /* Gregorian final-approval date as a real date */
-      line[16] = i + 1;
+      line[0] = i + 1; /* رديف is a real number */
       aoa.push(line);
     }
 
@@ -72,8 +69,8 @@ App.exportxlsx = (function () {
     wb.Workbook = { Views: [{ RTL: true }] };
 
     appendSheet(wb, "سفارشات", aoa,
-      [16, 22, 14, 22, 18, 40, 12, 14, 12, 12, 20, 40, 40, 18, 14, 14, 6],
-      { num: [8, 9, 16], date: [15] });
+      [6, 12, 18, 14, 40, 10, 22, 12, 14, 12, 46, 16, 16],
+      { num: [0], date: [] });
 
     /* ---- order lines ---- */
     var bl = [["شماره فرم", "شماره سفارش", "سطر", "شرح کالا", "مقدار سفارش", "واحد", "MESC",

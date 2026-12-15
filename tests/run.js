@@ -185,16 +185,27 @@ eq("line 2 delivered from H group", model.orderByNo["23099999"].lines[1].deliver
 eq("line 2 state done", model.orderByNo["23099999"].lines[1].state, "DONE");
 eq("line 1 state partial", model.orderByNo["23099999"].lines[0].state, "PARTIAL");
 eq("line 1 remaining", model.orderByNo["23099999"].lines[0].remaining, 5);
-eq("order letter number", model.orderByNo["23099999"].report[0], "626263");
-eq("order number cell", model.orderByNo["23099999"].report[13], "AD-23099999");
-eq("report row width", model.orderByNo["23099999"].report.length, 17);
-eq("qty23 text uses dominant unit", model.orderByNo["23099999"].report[9], "10");
-eq("qty67 text uses dominant unit", model.orderByNo["23099999"].report[8], "5");
+eq("order letter number", model.orderByNo["23099999"].report[3], "626263");
+eq("order number cell", model.orderByNo["23099999"].report[12], "AD-23099999");
+eq("report row width is 13", model.orderByNo["23099999"].report.length, 13);
+eq("report column 1 is the form number", model.orderByNo["23099999"].report[1], "1405/10");
+eq("report column 3 is the applicant name", model.orderByNo["23099999"].report[2], "ب الف");
+eq("report column 5 is the unit", model.orderByNo["23099999"].report[5], "700A");
+eq("report column 7 is the Jalali date", model.orderByNo["23099999"].report[7], "1405/09/10");
+eq("report column 9 lists the item units", model.orderByNo["23099999"].report[9], "متر , عدد");
+eq("report column 10 is the order description", model.orderByNo["23099999"].report[10], "کابل شبکه دبل جاکت , هارد 6 ترابایت");
+eq("report column 11 is the 67 form number", model.orderByNo["23099999"].report[11], "1405/500");
+eq("report column 0 is the row number", model.orderByNo["23099999"].report[0], "3");
+ok("a missing value stays blank, not a dash", model.orderByNo["23088888"].report.every((v) => String(v).indexOf("—") === -1), JSON.stringify(model.orderByNo["23088888"].report));
+eq("an order with no 67 has an empty 67M column", model.orderByNo["23088888"].report[11], "");
+eq("an order with no letter has an empty letter column", model.orderByNo["23088888"].report[3], "");
+eq("qty23 text uses dominant unit", model.orderByNo["23099999"].qty23.text, "10");
+eq("qty67 text uses dominant unit", model.orderByNo["23099999"].qty67.text, "5");
 ok("mixed units flagged", model.orderByNo["23099999"].qty23.mixed === true);
 ok("qty title lists both units", model.orderByNo["23099999"].qty23.title.indexOf("عدد") !== -1);
 eq("unlinked delivery lines", model.linkStats.unlinked, 1);
 eq("report sorted has 3 rows", model.reportSorted.length, 3);
-eq("row numbers", model.reportSorted.map((o) => o.report[16]), ["1", "2", "3"]);
+eq("row numbers", model.reportSorted.map((o) => o.report[0]), ["1", "2", "3"]);
 eq("purchase type from 67 not final", model.deliveryByForm["1405/501"].statusKind, "inprogress");
 eq("placeholder date dropped", model.deliveryByForm["1405/501"].applyDate, null);
 ok("pseudo MESC detected on 1405/10 line 2", model.orderByNo["23099999"].lines[1].mescIsPseudo === false);
@@ -221,23 +232,25 @@ section("شماره نامه: survives a rebuild and is exported");
 {
   const saved = { 23099999: "626263" };
   const rebuilt = App.model.build(parsed, { letters: saved });
-  eq("letter kept after a new build (new upload)", rebuilt.orderByNo["23099999"].report[0], "626263");
+  eq("letter kept after a new build (new upload)", rebuilt.orderByNo["23099999"].report[3], "626263");
 
   /* the user types a new number, then the same files are uploaded again */
   saved[23099999] = "777888";
   const again = App.model.build(parsed, { letters: saved });
-  eq("new letter kept after the next upload", again.orderByNo["23099999"].report[0], "777888");
+  eq("new letter kept after the next upload", again.orderByNo["23099999"].report[3], "777888");
 
   const wb = App.exportxlsx.build(again);
   const buf = XLSX.write(wb, Object.assign({ type: "buffer" }, App.exportxlsx.writeOptions()));
   const back = XLSX.read(buf, { type: "buffer", cellDates: true });
   const ws = back.Sheets["سفارشات"];
   const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true });
-  eq("export header row is the 17 headers", aoa[0], App.i18n.reportHeaders);
-  const row = aoa.slice(1).filter((r) => String(r[13] || "") === "AD-23099999")[0] || [];
-  eq("exported row has 17 cells", row.length, 17);
-  eq("exported شماره نامه is the typed number", row[0], "777888");
-  const addr = XLSX.utils.encode_cell({ r: aoa.indexOf(row), c: 0 });
+  eq("export header row is the 13 headers", aoa[0], App.i18n.reportHeaders);
+  eq("exported header count", aoa[0].length, 13);
+  const row = aoa.slice(1).filter((r) => String(r[12] || "") === "AD-23099999")[0] || [];
+  eq("exported row has 13 cells", row.length, 13);
+  eq("exported شماره نامه is the typed number", row[3], "777888");
+  ok("exported رديف is a number", typeof row[0] === "number", typeof row[0]);
+  const addr = XLSX.utils.encode_cell({ r: aoa.indexOf(row), c: 3 });
   const cell = ws[addr];
   ok("exported شماره نامه is a text cell", !!cell && cell.t === "s", cell && cell.t);
 }
@@ -283,7 +296,7 @@ if (process.argv.indexOf("--real") !== -1) {
     ok("real: deliveries > 3300", m.stats.deliveries > 3300, m.stats.deliveries);
     ok("real: exact links > 1800", m.linkStats.exact > 1800, m.linkStats.exact);
     ok("real: report rows == orders", m.reportSorted.length === m.stats.orders);
-    ok("real: every report row has 17 cells", m.reportSorted.every((o) => o.report.length === 17));
+    ok("real: every report row has 13 cells", m.reportSorted.every((o) => o.report.length === 13));
     ok("real: no NaN in report", m.reportSorted.every((o) => o.report.every((v) => String(v).indexOf("NaN") === -1)));
     ok("real: MESC map not empty", Object.keys(m.mescMap).length > 1000, Object.keys(m.mescMap).length);
     ok("real: units known", m.deliveryUnits.length > 5, m.deliveryUnits.length);
@@ -292,7 +305,7 @@ if (process.argv.indexOf("--real") !== -1) {
       m.linkStats.exact + "/" + m.linkStats.mesc + "/" + m.linkStats.desc +
       " unlinked=" + m.linkStats.unlinked + " notIn23=" + m.linkStats.orderNotFound +
       " mescCodes=" + Object.keys(m.mescMap).length + " issues=" + Object.keys(m.issues).length);
-    eq("real: first report row numbered 1", m.reportSorted[0].report[16], "1");
+    eq("real: first report row numbered 1", m.reportSorted[0].report[0], "1");
   }
 }
 

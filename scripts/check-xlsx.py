@@ -60,8 +60,13 @@ wb = openpyxl.load_workbook(path)
 ok("openpyxl sees four sheets", len(wb.sheetnames) == 4, wb.sheetnames)
 ok("sheet names match", wb.sheetnames == sheet_names, wb.sheetnames)
 
+EXPECTED_13 = [
+    "رديف", "شماره فرم", "متقاضی/نام", "شماره نامه", "پروژه / واحد", "واحد",
+    "متقاضی/اداره", "تاريخ صدور", "وضعيت", "واحد کالا", "شرح", "شماره 67M", "شماره سفارش",
+]
+
 SPECS = {
-    "سفارشات": {"rows": 3997, "width": 17, "num": [9, 10, 17], "date": [16]},
+    "سفارشات": {"rows": 3997, "width": 13, "num": [1], "date": []},
     "ردیف‌های سفارش": {"rows": 9060, "width": 14, "num": [3, 5, 9, 10, 11], "date": []},
     "ردیف‌های تحویل": {"rows": 5611, "width": 12, "num": [5, 7], "date": []},
     "سلامت داده": {"rows": 10, "width": 5, "num": [4], "date": []},
@@ -79,6 +84,7 @@ for name, spec in SPECS.items():
     if name == "سفارشات":
         EXPECTED_HEADERS = headers
         print("  header: " + " | ".join(headers))
+        ok("header row is the 13 requested columns in order", headers == EXPECTED_13, headers)
     ok("sheet view right-to-left", bool(ws.sheet_view.rightToLeft), ws.sheet_view.rightToLeft)
 
     bad_num, bad_date, bad_txt, dates = [], [], [], 0
@@ -114,17 +120,15 @@ for name, spec in SPECS.items():
 # ---------- 3. sample row (types in the right columns) ----------
 print("\nSample order row")
 ws = wb["سفارشات"]
-sample = None
-for row in ws.iter_rows(min_row=2):
-    if isinstance(row[15].value, datetime.datetime):
-        sample = row
-        break
-ok("an order row with a real date exists", sample is not None)
-if sample:
-    print("  form=" + str(sample[1].value) + "  qty23=" + repr(sample[9].value) +
-          "  acceptDate=" + str(sample[15].value.date()) + "  row=" + repr(sample[16].value))
-    ok("form number is text", isinstance(sample[1].value, str), sample[1].value)
-    ok("row number is a number", isinstance(sample[16].value, (int, float)), sample[16].value)
+sample = [c.value for c in ws[2]]
+print("  row=" + repr(sample[0]) + "  form=" + str(sample[1]) + "  status=" + str(sample[8]) +
+      "  order=" + str(sample[12]))
+ok("first row is order 1", sample[0] == 1, sample[0])
+ok("form number is text", isinstance(sample[1], str) and sample[1] != "", sample[1])
+ok("row 2 has 13 cells", len(sample) == 13, len(sample))
+blank_text = sum(1 for v in sample if v is None)
+print("  blank cells in this row: %d (blank is allowed, a dash is not)" % blank_text)
+ok("no dash placeholder in any text cell", all("—" not in v for v in sample if isinstance(v, str)))
 
 print("\n%d check(s) failed" % len(fails))
 sys.exit(1 if fails else 0)
