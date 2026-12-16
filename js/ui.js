@@ -12,7 +12,7 @@ App.ui = (function () {
   var DEFAULT_SETTINGS = { faDigits: false, gregorian: false, theme: "light" };
   var settings = { faDigits: false, gregorian: false, theme: "light" };
   var letters = {};
-  var state = { q: "", year: "", status: "", applicant: "", manager: "", unitHead: "", dept: "", hideDrafts: true, page: 0, pageSize: 100 };
+  var state = { q: "", year: "", month: "", status: [], applicant: [], manager: [], unitHead: [], dept: [], hideDrafts: true, page: 0, pageSize: 100 };
 
   function num(n) {
     var s = U.fmtNum(n);
@@ -121,33 +121,234 @@ App.ui = (function () {
     el.innerHTML = html;
   }
 
+  /* ---------------- searchable multi-select picker ---------------- */
+  var pickers = {};
+  function fmtOptLabel(s) {
+    return settings.faDigits ? U.faDigits(s) : s;
+  }
+
+  function makePicker(el) {
+    var field = el.getAttribute("data-field") || "";
+    var allLabel = el.getAttribute("data-all") || "همه";
+    var ph = el.getAttribute("data-ph") || "تایپ کنید…";
+    el.innerHTML =
+      '<div class="pk-control">' +
+        '<input type="text" class="pk-input" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-label="' + esc(allLabel) + '" placeholder="' + esc(ph) + '" title="' + esc(allLabel) + ' — برای چند انتخاب، چند مورد را بزنید">' +
+        '<span class="pk-arrow" aria-hidden="true">▾</span>' +
+      '</div>' +
+      '<div class="pk-chips"></div>' +
+      '<div class="pk-menu" role="listbox" aria-multiselectable="true" hidden></div>';
+    var input = el.querySelector(".pk-input");
+    var menu = el.querySelector(".pk-menu");
+    var chips = el.querySelector(".pk-chips");
+    var opts = [];
+    var byValue = {};
+    var selected = [];
+    var visible = [];
+    var active = -1;
+    var query = "";
+
+    function labelOf(v) { return byValue[v] ? byValue[v].label : v; }
+    function isOpen() { return !menu.hidden; }
+    function open() {
+      Object.keys(pickers).forEach(function (k) { if (pickers[k] !== api) pickers[k].close(); });
+      menu.hidden = false;
+      el.classList.add("open");
+      input.setAttribute("aria-expanded", "true");
+    }
+    function close() {
+      menu.hidden = true;
+      el.classList.remove("open");
+      input.setAttribute("aria-expanded", "false");
+      query = "";
+      input.value = "";
+      active = -1;
+    }
+    function changed() {
+      if (App.ui && App.ui.onFilterChange) App.ui.onFilterChange(field, selected.slice());
+    }
+    function renderChips() {
+      el.classList.toggle("has-sel", selected.length > 0);
+      chips.innerHTML = selected.map(function (v) {
+        return '<span class="pk-chip" title="' + esc(labelOf(v)) + '"><span class="pk-chip-t">' + esc(fmtOptLabel(labelOf(v))) + '</span>' +
+          '<button type="button" class="pk-x" data-v="' + esc(v) + '" aria-label="حذف">×</button></span>';
+      }).join("");
+    }
+    function renderMenu() {
+      var q = U.normalizeFa(query);
+      visible = opts.filter(function (o) { return !q || U.normalizeFa(o.label).indexOf(q) !== -1; });
+      if (active >= visible.length) active = visible.length - 1;
+      var html = "";
+      if (!q) {
+        html += '<div class="pk-opt pk-all' + (selected.length === 0 ? " sel" : "") + '" role="option" data-all="1">' +
+          '<span class="pk-mark">' + (selected.length === 0 ? "✓" : "") + '</span><span class="pk-lab">' + esc(allLabel) + "</span></div>";
+      }
+      if (!visible.length) {
+        html += '<div class="pk-empty">موردی پیدا نشد</div>';
+      } else {
+        html += visible.map(function (o, i) {
+          var sel = selected.indexOf(o.value) !== -1;
+          return '<div class="pk-opt' + (sel ? " sel" : "") + (i === active ? " active" : "") + '" role="option" aria-selected="' + sel + '" data-i="' + i + '">' +
+            '<span class="pk-mark">' + (sel ? "✓" : "") + '</span><span class="pk-lab">' + esc(fmtOptLabel(o.label)) + "</span>" +
+            (o.count ? '<span class="pk-count">' + num(o.count) + "</span>" : "") + "</div>";
+        }).join("");
+      }
+      menu.innerHTML = html;
+      if (active >= 0) {
+        var a = menu.querySelector(".pk-opt.active");
+        if (a && a.scrollIntoView) a.scrollIntoView({ block: "nearest" });
+      }
+    }
+    function toggle(v) {
+      var i = selected.indexOf(v);
+      if (i === -1) selected.push(v); else selected.splice(i, 1);
+      renderChips();
+      renderMenu();
+      changed();
+    }
+    function removeValue(v) {
+      var i = selected.indexOf(v);
+      if (i === -1) return;
+      selected.splice(i, 1);
+      renderChips();
+      renderMenu();
+      changed();
+    }
+
+    /* keep the focus in the input while the user clicks options or chips */
+    menu.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    chips.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    menu.addEventListener("click", function (e) {
+      if (e.target.closest(".pk-all")) {
+        if (selected.length) {
+          selected = [];
+          renderChips();
+          changed();
+        }
+        renderMenu();
+        input.focus();
+        return;
+      }
+      var row = e.target.closest(".pk-opt[data-i]");
+      if (!row) return;
+      var o = visible[+row.getAttribute("data-i")];
+      if (o) toggle(o.value);
+      input.focus();
+    });
+    chips.addEventListener("click", function (e) {
+      var b = e.target.closest(".pk-x");
+      if (b) removeValue(b.getAttribute("data-v"));
+    });
+    input.addEventListener("focus", function () { open(); renderMenu(); });
+    input.addEventListener("click", function () { open(); renderMenu(); });
+    input.addEventListener("input", function () {
+      query = input.value;
+      active = 0;
+      open();
+      renderMenu();
+    });
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (!isOpen()) { open(); renderMenu(); }
+        if (visible.length) active = Math.min(active + 1, visible.length - 1);
+        renderMenu();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        active = Math.max(active - 1, 0);
+        renderMenu();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        if (!isOpen()) { open(); renderMenu(); return; }
+        if (active >= 0 && visible[active]) toggle(visible[active].value);
+        else if (visible.length === 1) toggle(visible[0].value);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        close();
+        input.blur();
+      } else if (e.key === "Backspace" && !input.value && selected.length) {
+        removeValue(selected[selected.length - 1]);
+      }
+    });
+    document.addEventListener("mousedown", function (e) {
+      if (isOpen() && !el.contains(e.target)) close();
+    });
+
+    var api = {
+      field: field,
+      close: close,
+      setData: function (options, selectedValues) {
+        opts = options || [];
+        byValue = {};
+        opts.forEach(function (o) { byValue[o.value] = o; });
+        selected = (selectedValues || []).filter(function (v) { return !!byValue[v]; });
+        renderChips();
+        if (isOpen()) renderMenu();
+      }
+    };
+    return api;
+  }
+
+  function initPickers() {
+    ["repStatus", "repApplicant", "repManager", "repUnitHead", "repDept"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) pickers[el.getAttribute("data-field")] = makePicker(el);
+    });
+  }
+
+  function syncPicker(field, options) {
+    var pk = pickers[field];
+    if (!pk) return;
+    var set = {};
+    (options || []).forEach(function (o) { set[o.value] = 1; });
+    /* a selection that no longer exists at this time is removed */
+    state[field] = (state[field] || []).filter(function (v) { return !!set[v]; });
+    pk.setData(options || [], state[field]);
+  }
+
+  function fillMonths() {
+    var el = document.getElementById("repMonth");
+    if (!el || !model) return;
+    var by = model.monthsByYear || {};
+    var months = state.year ? (by[state.year] || []) : (model.months || []);
+    if (state.month && months.indexOf(+state.month) === -1) state.month = "";
+    var html = '<option value="">همه ماه‌ها</option>';
+    months.forEach(function (m) {
+      var lbl = I.monthNames[m - 1] || String(m);
+      html += '<option value="' + m + '"' + (String(m) === String(state.month) ? " selected" : "") + ">" + esc(lbl) + "</option>";
+    });
+    el.innerHTML = html;
+  }
+
   function refreshFilters() {
     if (!model) return;
-    var fv = model.filterValues || {};
     fillSelect(document.getElementById("repYear"), model.years, "همه سال‌ها", state.year);
-    fillSelect(document.getElementById("repStatus"), model.statuses, "همه وضعیت‌ها", state.status);
-    fillSelect(document.getElementById("repApplicant"), fv.applicant || [], "همه متقاضیان", state.applicant);
-    fillSelect(document.getElementById("repManager"), fv.manager || [], "همه مدیران متقاضی", state.manager);
-    fillSelect(document.getElementById("repUnitHead"), fv.unitHead || [], "همه رؤسای واحد", state.unitHead);
-    fillSelect(document.getElementById("repDept"), fv.dept || [], "همه اداره‌ها", state.dept);
+    fillMonths();
+    /* the lists of people, roles and titles belong to the chosen time */
+    var opts = App.model.filterOptions(model, state.year, state.month);
+    syncPicker("status", opts.status);
+    syncPicker("applicant", opts.applicant);
+    syncPicker("manager", opts.manager);
+    syncPicker("unitHead", opts.unitHead);
+    syncPicker("dept", opts.dept);
     fillSelect(document.getElementById("dashYear"), model.years, "همه سال‌ها", App.dashboard.state.year);
     fillSelect(document.getElementById("dashUnit"), model.deliveryUnits, "همه واحدها", App.dashboard.state.unit);
   }
 
   function filteredRows() {
     if (!model) return [];
-    var q = U.normalizeFa(state.q);
-    return model.reportSorted.filter(function (o) {
-      if (state.hideDrafts && o.statusKind === "draft") return false;
-      if (state.year && o.year !== +state.year) return false;
-      if (state.status && o.status !== state.status) return false;
-      if (state.applicant && o.applicantRaw !== state.applicant) return false;
-      if (state.manager && o.managerName !== state.manager) return false;
-      if (state.unitHead && o.unitHead !== state.unitHead) return false;
-      if (state.dept && o.applicantDept !== state.dept) return false;
-      if (q && o.search.indexOf(q) === -1) return false;
-      return true;
-    });
+    var f = {
+      q: U.normalizeFa(state.q),
+      year: state.year,
+      month: state.month,
+      status: state.status,
+      applicant: state.applicant,
+      manager: state.manager,
+      unitHead: state.unitHead,
+      dept: state.dept,
+      hideDrafts: state.hideDrafts
+    };
+    return model.reportSorted.filter(function (o) { return App.model.matches(o, f); });
   }
 
   function renderReport() {
@@ -298,7 +499,7 @@ App.ui = (function () {
     kv("تاریخ تایید نهایی", o.acceptDate ? D.jalaliStr(o.acceptDate) + " · " + D.gregStr(o.acceptDate) : "—");
     kv("تاریخ نیاز", o.needDate ? D.jalaliStr(o.needDate) : "—");
     kv("واحد / جهت استفاده", o.unit || "—");
-    kv("متقاضی", o.applicantName + (o.applicantTitle ? " · " + o.applicantTitle : ""));
+    kv("متقاضی", o.applicantLabel || o.applicantRaw || "—");
     kv("متقاضی/نام (Applicant)", o.applicantRaw || "—");
     kv("نام مدیر متقاضی", o.managerName || "—");
     kv("رئیس واحد", o.unitHead || "—");
@@ -608,12 +809,20 @@ App.ui = (function () {
 
   function bind() {
     document.getElementById("repSearch").oninput = function (e) { state.q = e.target.value; state.page = 0; renderReport(); };
-    document.getElementById("repYear").onchange = function (e) { state.year = e.target.value; state.page = 0; renderReport(); };
-    document.getElementById("repStatus").onchange = function (e) { state.status = e.target.value; state.page = 0; renderReport(); };
-    document.getElementById("repApplicant").onchange = function (e) { state.applicant = e.target.value; state.page = 0; renderReport(); };
-    document.getElementById("repManager").onchange = function (e) { state.manager = e.target.value; state.page = 0; renderReport(); };
-    document.getElementById("repUnitHead").onchange = function (e) { state.unitHead = e.target.value; state.page = 0; renderReport(); };
-    document.getElementById("repDept").onchange = function (e) { state.dept = e.target.value; state.page = 0; renderReport(); };
+    document.getElementById("repYear").onchange = function (e) {
+      state.year = e.target.value;
+      state.month = "";
+      state.page = 0;
+      refreshFilters();
+      renderReport();
+    };
+    document.getElementById("repMonth").onchange = function (e) {
+      state.month = e.target.value;
+      state.page = 0;
+      refreshFilters();
+      renderReport();
+    };
+    initPickers();
     document.getElementById("repHideDrafts").onchange = function (e) { state.hideDrafts = e.target.checked; state.page = 0; renderReport(); };
     document.getElementById("repPageSize").onchange = function (e) { state.pageSize = +e.target.value; state.page = 0; renderReport(); };
     document.getElementById("repHideDrafts").checked = state.hideDrafts;
@@ -706,6 +915,11 @@ App.ui = (function () {
     renderQuality: renderQuality,
     renderUpload: renderUpload,
     setSlot: setSlot,
+    onFilterChange: function (field, values) {
+      state[field] = values;
+      state.page = 0;
+      renderReport();
+    },
     refreshFilters: refreshFilters,
     updateRunInfo: updateRunInfo,
     openDrawer: openDrawer,

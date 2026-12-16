@@ -14,7 +14,7 @@ onto one page. The browser reads them locally and shows a Persian (RTL) report a
 | Page | Content |
 |---|---|
 | **بارگذاری** | Two upload buttons (one for Form 23, one for Form 67), sheet detection per form, row counts |
-| **سفارشات** | The fixed 10-column order report: search, 4 applicant filters, year/status filter, row detail, `.xlsx` download, Excel share, copy table, print |
+| **سفارشات** | The fixed 10-column order report: search, year/month filter, searchable multi-select filters for status and the 4 applicant fields, row detail, `.xlsx` download, Excel share, copy table, print |
 | **سلامت داده** | Every data-quality code with counts and examples, linking statistics |
 
 The 10 report columns of `سفارشات`, in order and with their source:
@@ -40,6 +40,22 @@ source stays blank (never a dash).
 
 The 4 filter drop-downs use Form 23 first-sheet fields: `متقاضی/نام` (`Applicant`),
 `نام مدیر متقاضی` (`namemodirrr`), `رئیس واحد` (`reisvahed`), `متقاضی/اداره` (`reisemoteghazi11`).
+
+Filters:
+
+- Each person field is read as `Name-Title`: the first dash separates them (a dash inside a title
+  such as `900-800` stays in the title), and a name repeated at the end of the title is dropped.
+- Names and titles get one clean form: Arabic letters become Persian, `رییس` → `رئیس`,
+  `H.S.E` → `HSE`, `فرآیند` → `فرایند`, and spacing / word order variants of the same person or
+  title count as one. The most common spelling in the file is shown.
+- `متقاضی/اداره` shows the title only, with no person name.
+- The other three show `Name - Title`, so one person with two roles over time gives two options.
+- The **سال** and **ماه** selects (issue date, `CreateDatePersian`) limit the other drop-downs to the
+  people, roles and titles that occur in that time. A selection that does not exist in the new time
+  is removed.
+- All drop-downs have a text box: type part of a name or title to find it quickly. Click items to
+  pick several at once (or use ↑ ↓ and Enter). `همه …` clears that drop-down; `×` on a chip removes
+  one choice.
 
 The dashboard code is still in the project (`js/dashboard.js`, `js/model.js` measures, MESC rollup),
 but its tab is hidden for now.

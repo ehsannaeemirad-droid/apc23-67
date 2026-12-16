@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>سفارشات و وضعیت اقلام — فرم ۲۳ و فرم ۶۷</title>
-<link rel="stylesheet" href="css/app.css?v=11">
+<link rel="stylesheet" href="css/app.css?v=12">
 </head>
 <body>
 
@@ -92,11 +92,12 @@
     <div class="toolbar">
       <input type="search" id="repSearch" placeholder="جست‌وجو در همه ستون‌ها: شرح، شماره نامه، شماره سفارش، فرم ۶۷، متقاضی…" autocomplete="off">
       <select id="repYear" title="سال شمسی"></select>
-      <select id="repStatus" title="وضعیت"></select>
-      <select id="repApplicant" title="متقاضی/نام"></select>
-      <select id="repManager" title="نام مدیر متقاضی"></select>
-      <select id="repUnitHead" title="رئیس واحد"></select>
-      <select id="repDept" title="متقاضی/اداره"></select>
+      <select id="repMonth" title="ماه شمسی"></select>
+      <div class="picker" id="repStatus" data-field="status" data-all="همه وضعیت‌ها" data-ph="جست‌وجوی وضعیت…"></div>
+      <div class="picker" id="repApplicant" data-field="applicant" data-all="همه متقاضیان" data-ph="جست‌وجوی متقاضی…"></div>
+      <div class="picker" id="repManager" data-field="manager" data-all="همه مدیران متقاضی" data-ph="جست‌وجوی مدیر…"></div>
+      <div class="picker" id="repUnitHead" data-field="unitHead" data-all="همه رؤسای واحد" data-ph="جست‌وجوی رئیس واحد…"></div>
+      <div class="picker" id="repDept" data-field="dept" data-all="همه اداره‌ها" data-ph="جست‌وجوی اداره…"></div>
       <label class="chk"><input type="checkbox" id="repHideDrafts"> بدون پیش‌نویس</label>
       <select id="repPageSize" title="تعداد سطر در صفحه">
         <option value="50">۵۰ سطر</option>
@@ -202,17 +203,17 @@
 </div>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/i18n.fa.js?v=11"></script>
-<script src="js/util.js?v=11"></script>
-<script src="js/jalali.js?v=11"></script>
-<script src="js/dates.js?v=11"></script>
-<script src="js/schema.js?v=11"></script>
-<script src="js/read.js?v=11"></script>
-<script src="js/model.js?v=11"></script>
-<script src="js/store.js?v=11"></script>
-<script src="js/exportxlsx.js?v=11"></script>
-<script src="js/ui.js?v=11"></script>
-<script src="js/dashboard.js?v=11"></script>
-<script src="js/main.js?v=11"></script>
+<script src="js/i18n.fa.js?v=12"></script>
+<script src="js/util.js?v=12"></script>
+<script src="js/jalali.js?v=12"></script>
+<script src="js/dates.js?v=12"></script>
+<script src="js/schema.js?v=12"></script>
+<script src="js/read.js?v=12"></script>
+<script src="js/model.js?v=12"></script>
+<script src="js/store.js?v=12"></script>
+<script src="js/exportxlsx.js?v=12"></script>
+<script src="js/ui.js?v=12"></script>
+<script src="js/dashboard.js?v=12"></script>
+<script src="js/main.js?v=12"></script>
 </body>
 </html>

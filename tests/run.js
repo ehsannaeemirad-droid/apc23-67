@@ -100,6 +100,17 @@ eq("status draft", App.model.statusKind("پیش نویس"), "draft");
 eq("status submitted", App.model.statusKind("ثبت"), "submitted");
 eq("applicant name/title", App.model.parseApplicant("پور عطیه مهدی-انباردار خدمات"), { name: "پور عطیه مهدی", title: "انباردار خدمات" });
 eq("applicant spaced dash", App.model.parseApplicant("ثامر بن رشید - رئیس خدمات"), { name: "ثامر بن رشید", title: "رئیس خدمات" });
+eq("dash inside a title stays in the title", App.model.parseApplicant("جوشی پیام-رئیس واحد 900-800"), { name: "جوشی پیام", title: "رئیس واحد 900-800" });
+eq("repeated name at the end of the title is dropped", App.model.parseApplicant("رسولی ایمان-مدیر نگهداری و تعمیرات - رسولی ایمان"), { name: "رسولی ایمان", title: "مدیر نگهداری و تعمیرات" });
+eq("repeated name with another word order is dropped", App.model.parseApplicant("طرفی حسین علی-مدیر منابع انسانی - حسین علی طرفی"), { name: "طرفی حسین علی", title: "مدیر منابع انسانی" });
+eq("title spelling: رییس -> رئیس", App.model.cleanTitle("رییس حفاظت پرسنلی"), "رئیس حفاظت پرسنلی");
+eq("title spelling: H.S.E -> HSE", App.model.cleanTitle("مدیر H.S.E"), "مدیر HSE");
+eq("title spelling: فرآیند -> فرایند", App.model.cleanTitle("کارشناس ارشد  فرآیند"), "کارشناس ارشد فرایند");
+eq("title key ignores spaces and ZWNJ", App.model.titleKey("کارشناس فرایند"), App.model.titleKey("کارشناس فرآیند"));
+eq("name key ignores word order", App.model.nameKey("خورشیدی بنیامین"), App.model.nameKey("بنیامین خورشیدی"));
+eq("name key keeps different names apart", App.model.nameKey("علی رضایی") === App.model.nameKey("رضا علیی"), false);
+eq("dept field without dash is a title only", App.model.splitPerson("اداره برق", true), { name: "", title: "اداره برق" });
+eq("dept field drops the person name", App.model.splitPerson("مرادیان تهرانی ابراهیم-رئیس مهندسی عمومی", true), { name: "مرادیان تهرانی ابراهیم", title: "رئیس مهندسی عمومی" });
 eq("unit alias قطعه", App.model.normUnit("قطعه"), "عدد");
 eq("service detection", App.model.isService("نصب و راه اندازی"), true);
 eq("goods detection", App.model.isService("هارد 6 ترابایت"), false);
@@ -130,7 +141,7 @@ const h23rows = [
   ["1405/11", 11, "پیش نویس", "", "12/1/2026 10:00", "1405/09/10 10:00:00", "الف ب", "ب الف-کارشناس برق",
     "", "", "FALSE", "FALSE", "", "", "", "100", "", "", "", "AD", "", "", "", "", "", "",
     "اداره ابزار", "مدیر ابزار", "رئیس ابزار"],
-  ["1405/12", 12, "در جریان", "کارشناس خرید", "12/2/2026 10:00", "1405/09/11 10:00:00", "الف ب", "ج د-کارشناس ابزار",
+  ["1405/12", 12, "در جریان", "کارشناس خرید", "12/2/2026 10:00", "1405/10/05 10:00:00", "الف ب", "ج د-کارشناس ابزار",
     "", "", "FALSE", "FALSE", "", "", "جهت انجام پروژه آبفا به شماره نامه686433", "300", "", "", 23088888, "AD", "", "خرید", 33, "", "", "",
     "اداره برق", "مدیر ابزار", "رئیس ابزار"]
 ];
@@ -211,10 +222,30 @@ eq("an order with no Form 67 has empty 67 columns", [no67.report[7], no67.report
 eq("an order with no letter in the text has an empty letter column", no67.report[1], "");
 eq("an empty jahatestefadeh stays empty (no fallback to tozihat2)", no67.report[4], "");
 ok("a missing value stays blank, not a dash", model.reportSorted.every((o) => o.report.every((v) => String(v).indexOf("—") === -1)), JSON.stringify(no67.report));
-eq("filter list: متقاضی/نام (Applicant)", model.filterValues.applicant, ["ب الف-کارشناس برق", "ج د-کارشناس ابزار"]);
+eq("filter list: متقاضی/نام (Applicant)", model.filterValues.applicant, ["ب الف - کارشناس برق", "ج د - کارشناس ابزار"]);
 eq("filter list: نام مدیر متقاضی (namemodirrr)", model.filterValues.manager, ["مدیر ابزار", "مدیر برق"]);
 eq("filter list: رئیس واحد (reisvahed)", model.filterValues.unitHead, ["رئیس ابزار", "رئیس برق"]);
-eq("filter list: متقاضی/اداره (reisemoteghazi11)", model.filterValues.dept, ["اداره ابزار", "اداره برق"]);
+eq("filter list: متقاضی/اداره (reisemoteghazi11) is the title only", model.filterValues.dept, ["اداره ابزار", "اداره برق"]);
+eq("months of the year 1405", model.monthsByYear["1405"], [9, 10]);
+eq("all months in the data", model.months, [9, 10]);
+{
+  const sep = App.model.filterOptions(model, "1405", "9");
+  eq("at 1405/09 the applicant list has only that month", sep.applicant.map((x) => x.label), ["ب الف - کارشناس برق"]);
+  eq("at 1405/09 the manager list has only that month", sep.manager.map((x) => x.label), ["مدیر ابزار", "مدیر برق"]);
+  eq("at 1405/09 the dept list has only that month", sep.dept.map((x) => x.label), ["اداره ابزار", "اداره برق"]);
+  const oct = App.model.filterOptions(model, "1405", "10");
+  eq("at 1405/10 the manager list shows the role of that month only", oct.manager.map((x) => x.label), ["مدیر ابزار"]);
+  eq("at 1405/10 the applicant list shows the person of that month only", oct.applicant.map((x) => x.label), ["ج د - کارشناس ابزار"]);
+  eq("at 1405/10 the dept list has the title of that month only", oct.dept.map((x) => x.label), ["اداره برق"]);
+  ok("at 1405/10 the applicant رئیس ابزار is not listed", oct.applicant.every((x) => x.label.indexOf("کارشناس برق") === -1));
+  eq("an empty month returns no options", App.model.filterOptions(model, "1404", "").manager.length, 0);
+  const draftRow = model.reportSorted.filter((o) => o.formNumber === "1405/11")[0];
+  ok("multi-select: a manager role matches one of several chosen roles", App.model.matches(model.orderByNo["23099999"], { hideDrafts: true, manager: [draftRow.managerKey, model.orderByNo["23099999"].managerKey] }));
+  ok("multi-select: a role that is not chosen does not match", !App.model.matches(model.orderByNo["23099999"], { hideDrafts: true, manager: [draftRow.managerKey] }));
+  ok("month filter matches the issue month", App.model.matches(model.orderByNo["23099999"], { hideDrafts: true, year: "1405", month: "9" }));
+  ok("month filter drops another month", !App.model.matches(model.orderByNo["23099999"], { hideDrafts: true, year: "1405", month: "10" }));
+  ok("dept filter matches the title only", App.model.matches(model.orderByNo["23099999"], { hideDrafts: true, dept: [model.orderByNo["23088888"].deptKey] }));
+}
 eq("qty23 text uses dominant unit", model.orderByNo["23099999"].qty23.text, "10");
 eq("qty67 text uses dominant unit", model.orderByNo["23099999"].qty67.text, "5");
 ok("mixed units flagged", model.orderByNo["23099999"].qty23.mixed === true);
@@ -327,6 +358,22 @@ if (process.argv.indexOf("--real") !== -1) {
     ok("real: every report cell is text or blank, no dash", m.reportSorted.every((o) => o.report.every((v) => typeof v === "string" && v.indexOf("—") === -1)));
     ok("real: MESC map not empty", Object.keys(m.mescMap).length > 1000, Object.keys(m.mescMap).length);
     ok("real: units known", m.deliveryUnits.length > 5, m.deliveryUnits.length);
+    ok("real: dept dropdown shows titles only, no person name", m.filterValues.dept.every((l) => l.indexOf(" - ") === -1), m.filterValues.dept.filter((l) => l.indexOf(" - ") !== -1).slice(0, 3));
+    ok("real: dept titles are deduplicated", m.filterValues.dept.length < 90, m.filterValues.dept.length);
+    ok("real: title spelling is unified (no رییس)", m.filterValues.dept.concat(m.filterValues.manager, m.filterValues.unitHead, m.filterValues.applicant).every((l) => l.indexOf("رییس") === -1));
+    ok("real: repeated person name at the end of a title is removed", m.filterValues.manager.concat(m.filterValues.unitHead).every((l) => { const seg = l.split(" - "); return seg.length < 3 || App.model.nameKey(seg[0]) !== App.model.nameKey(seg[seg.length - 1]); }));
+    ok("real: every person/title pair is unique in each dropdown", ["applicant", "manager", "unitHead", "dept"].every((f) => { const a = m.filterValues[f]; return new Set(a).size === a.length; }));
+    ok("real: no dropdown option is a duplicate title after clean-up", new Set(m.filterValues.dept.map((x) => App.model.titleKey(x))).size === m.filterValues.dept.length);
+    const y5 = m.monthsByYear["1405"] || [];
+    ok("real: months of 1405 are present", y5.length >= 9, y5.join(","));
+    const o590 = App.model.filterOptions(m, "1405", String(y5[0] || 1));
+    const inMonth = m.orders.filter((o) => o.createDate && o.createDate.jy === 1405 && o.createDate.jm === y5[0]);
+    ok("real: time list has only roles of that month (manager)", o590.manager.length > 0 && o590.manager.length <= new Set(inMonth.map((o) => o.managerKey)).size, o590.manager.length + " vs " + inMonth.length);
+    ok("real: time list has only roles of that month (applicant)", o590.applicant.length <= new Set(inMonth.map((o) => o.applicantKey)).size);
+    ok("real: time list has only titles of that month (dept)", o590.dept.length <= new Set(inMonth.map((o) => o.deptKey)).size);
+    const firstDept = o590.dept[0];
+    const hit = inMonth.filter((o) => App.model.matches(o, { hideDrafts: false, year: "1405", month: String(y5[0]), dept: [firstDept.value] }));
+    ok("real: dept multi-select filter returns only that dept in that month", hit.length > 0 && hit.every((o) => o.deptKey === firstDept.value && o.createDate.jm === y5[0]));
     console.log("       orders=" + m.stats.orders + " lines=" + m.stats.orderLines +
       " deliveries=" + m.stats.deliveries + " links(exact/mesc/desc)=" +
       m.linkStats.exact + "/" + m.linkStats.mesc + "/" + m.linkStats.desc +

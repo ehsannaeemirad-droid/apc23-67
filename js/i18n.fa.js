@@ -28,6 +28,9 @@ App.i18n = {
     dept: "متقاضی/اداره"
   },
 
+  /* Jalali month names for the month filter */
+  monthNames: ["فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"],
+
   /* extra columns, only on screen or when the user ticks «ستون‌های تحلیلی» */
   analysisHeaders: [
     "شماره سریال",

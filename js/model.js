@@ -42,16 +42,121 @@ App.model = (function () {
     return d.slice(-5);
   }
 
-  function parseApplicant(raw) {
-    var s = U.cellText(raw).replace(/\s+/g, " ").trim();
+  /* ---------------- people and titles ---------------- */
+  /* Unify Arabic letters, spaces and common spelling variants for display. */
+  function cleanText(v) {
+    var s = U.cellText(v);
+    if (!s) return "";
+    s = s.replace(/\u064a/g, "\u06cc").replace(/\u0643/g, "\u06a9").replace(/\u0640/g, "");
+    s = s.replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+    return s;
+  }
+  function cleanTitle(v) {
+    var s = cleanText(v);
+    if (!s) return "";
+    s = s.replace(/رییس/g, "رئیس");
+    s = s.replace(/H\s*\.\s*S\s*\.\s*E/gi, "HSE");
+    s = s.replace(/فرآیند/g, "فرایند");
+    s = s.replace(/\s*\u200c\s*/g, "\u200c");
+    return s.trim();
+  }
+  /** Spaces and ZWNJ do not make a different title: "ابزار دقیق" == "ابزاردقیق". */
+  function titleKey(v) {
+    return U.normalizeFa(cleanTitle(v)).replace(/\s+/g, "");
+  }
+  /** Word order does not make a different person: "خورشیدی بنیامین" == "بنیامین خورشیدی". */
+  function nameKey(v) {
+    return U.normalizeFa(cleanText(v)).split(" ").filter(Boolean).sort().join(" ");
+  }
+
+  /** "Name-Title" -> {name, title}. The FIRST dash separates them, so a dash
+   *  inside a title ("رئیس واحد 900-800") stays in the title. A name repeated
+   *  at the end of the title ("... - رسولی ایمان") is dropped. A dept field
+   *  with no dash is only a title. */
+  function splitPerson(raw, isDept) {
+    var s = cleanText(raw);
     if (!s) return { name: "", title: "" };
-    var i = s.lastIndexOf("-");
+    var name = "", title = "";
+    var i = s.indexOf("-");
     if (i > 0) {
-      return { name: s.slice(0, i).trim(), title: s.slice(i + 1).trim() };
+      name = cleanText(s.slice(0, i));
+      title = cleanTitle(s.slice(i + 1));
+    } else {
+      var p = s.split("__");
+      if (p.length > 1) {
+        name = cleanText(p[0]);
+        title = cleanTitle(p.slice(1).join(" "));
+      } else if (isDept) {
+        title = cleanTitle(s);
+      } else {
+        name = cleanText(s);
+      }
     }
-    var parts = s.split("__");
-    if (parts.length > 1) return { name: parts[0].trim(), title: parts[1].trim() };
-    return { name: s, title: "" };
+    if (title && name) {
+      var parts = title.split(/\s+-\s+/);
+      if (parts.length > 1) {
+        var nk = nameKey(name);
+        while (parts.length > 1 && nameKey(parts[parts.length - 1]) === nk) parts.pop();
+        title = cleanTitle(parts.join(" - "));
+      }
+    }
+    return { name: name, title: title };
+  }
+  function parseApplicant(raw) {
+    return splitPerson(raw, false);
+  }
+
+  /** Keeps one clean display form for every person and every title. */
+  function Registry() {
+    this.names = {};
+    this.titles = {};
+  }
+  Registry.prototype.learnName = function (display) {
+    if (!display) return;
+    var k = nameKey(display);
+    var m = this.names[k] || (this.names[k] = {});
+    m[display] = (m[display] || 0) + 1;
+  };
+  Registry.prototype.learnTitle = function (display) {
+    if (!display) return;
+    var k = titleKey(display);
+    var m = this.titles[k] || (this.titles[k] = {});
+    m[display] = (m[display] || 0) + 1;
+  };
+  function pickBest(m) {
+    var best = "", n = -1;
+    for (var d in m) {
+      if (m[d] > n) { n = m[d]; best = d; }
+    }
+    return best;
+  }
+  Registry.prototype.name = function (display) {
+    if (!display) return "";
+    var m = this.names[nameKey(display)];
+    return m ? pickBest(m) : display;
+  };
+  Registry.prototype.title = function (display) {
+    if (!display) return "";
+    var m = this.titles[titleKey(display)];
+    return m ? pickBest(m) : display;
+  };
+
+  /** One Form 23 people field as a clean role.
+   *  kind: "applicant" | "manager" | "unitHead" | "dept". */
+  function roleOf(raw, reg, kind) {
+    var isDept = kind === "dept";
+    var p = splitPerson(raw, isDept);
+    var name = isDept ? "" : reg.name(p.name);
+    var title = reg.title(p.title);
+    var label = title ? (name ? name + " - " + title : title) : name;
+    var key = isDept ? titleKey(title) : nameKey(name) + "|" + titleKey(title);
+    return {
+      raw: U.cellText(raw),
+      name: name,
+      title: title,
+      key: key,
+      label: label
+    };
   }
 
   /* "به شماره نامه686433" -> "686433". The word نامه must stand alone
@@ -110,7 +215,8 @@ App.model = (function () {
     }
     return U.normalizeFa([
       o.formNumber, o.orderNo, o.letterNo, o.unit, o.applicantName, o.applicantTitle,
-      o.applicantRaw, o.applicantDept, o.managerName, o.unitHead,
+      o.applicantRaw, o.applicantDept, o.deptRaw, o.managerRaw, o.unitHeadRaw,
+      o.managerName, o.unitHead,
       o.purpose, o.notes, o.status, o.statusReason, o.buyer, o.purchaseLevel, o.vendor,
       (o.itemDescs || []).join(" "), (o.relForms || []).join(" "), (o.relStatuses || []).join(" "),
       (o.deliverNumbers || []).join(" "), (o.lineDescs || []).join(" "),
@@ -127,6 +233,63 @@ App.model = (function () {
     if (sample && rec.samples.length < 6 && rec.samples.indexOf(sample) === -1) rec.samples.push(sample);
   }
 
+  function timeMatch(o, year, month) {
+    if (!year && !month) return true;
+    var d = o.createDate;
+    if (!d) return false;
+    if (year && d.jy !== +year) return false;
+    if (month && d.jm !== +month) return false;
+    return true;
+  }
+
+  /** Dropdown lists at one point of time. year and month are "" (all) or a
+   *  number. Returns {status, applicant, manager, unitHead, dept}, each a list
+   *  of {value, label, count}. A person option is one person in one role at
+   *  that time. A dept option is the title only, with no person name. */
+  function filterOptions(model, year, month) {
+    var lists = { status: {}, applicant: {}, manager: {}, unitHead: {}, dept: {} };
+    var orders = (model && model.orders) || [];
+    function addOpt(list, value, label) {
+      if (!label || !value) return;
+      if (!list[value]) list[value] = { value: value, label: label, count: 0 };
+      list[value].count++;
+    }
+    for (var i = 0; i < orders.length; i++) {
+      var o = orders[i];
+      if (!timeMatch(o, year, month)) continue;
+      addOpt(lists.status, o.status, o.status);
+      addOpt(lists.applicant, o.applicantKey, o.applicantLabel);
+      addOpt(lists.manager, o.managerKey, o.managerLabel);
+      addOpt(lists.unitHead, o.unitHeadKey, o.unitHeadLabel);
+      addOpt(lists.dept, o.deptKey, o.deptLabel);
+    }
+    var out = {};
+    ["status", "applicant", "manager", "unitHead", "dept"].forEach(function (f) {
+      out[f] = Object.keys(lists[f]).map(function (k) { return lists[f][k]; })
+        .sort(function (a, b) { return a.label.localeCompare(b.label, "fa"); });
+    });
+    return out;
+  }
+
+  /** True when an order passes the report filter. A list means "one of these". */
+  function matches(o, f) {
+    f = f || {};
+    function inList(sel, v) {
+      if (!sel || !sel.length) return true;
+      return sel.indexOf(v) !== -1;
+    }
+    if (f.hideDrafts && o.statusKind === "draft") return false;
+    if (f.year && (!o.createDate || o.createDate.jy !== +f.year)) return false;
+    if (f.month && (!o.createDate || o.createDate.jm !== +f.month)) return false;
+    if (!inList(f.status, o.status)) return false;
+    if (!inList(f.applicant, o.applicantKey)) return false;
+    if (!inList(f.manager, o.managerKey)) return false;
+    if (!inList(f.unitHead, o.unitHeadKey)) return false;
+    if (!inList(f.dept, o.deptKey)) return false;
+    if (f.q && o.search.indexOf(f.q) === -1) return false;
+    return true;
+  }
+
   function build(parsed, opts) {
     opts = opts || {};
     var letters = opts.letters || {};
@@ -141,6 +304,22 @@ App.model = (function () {
     var tailIndex = {};
 
     var h23 = parsed.f23.header;
+    /* learn the clean display form of every person and title first, so one
+       person or one title is shown the same way on every row */
+    var reg = new Registry();
+    if (h23) {
+      for (var pi = 0; pi < h23.rows.length; pi++) {
+        var pr0 = h23.rows[pi];
+        var ap0 = splitPerson(pr0.Applicant, false);
+        reg.learnName(ap0.name); reg.learnTitle(ap0.title);
+        var mp0 = splitPerson(pr0.namemodirrr, false);
+        reg.learnName(mp0.name); reg.learnTitle(mp0.title);
+        var up0 = splitPerson(pr0.reisvahed, false);
+        reg.learnName(up0.name); reg.learnTitle(up0.title);
+        var dp0 = splitPerson(pr0.reisemoteghazi11, true);
+        reg.learnTitle(dp0.title);
+      }
+    }
     if (h23) {
       for (var i = 0; i < h23.rows.length; i++) {
         var r = h23.rows[i];
@@ -173,6 +352,10 @@ App.model = (function () {
         }
 
         var person = parseApplicant(r.Applicant);
+        var appRole = roleOf(r.Applicant, reg, "applicant");
+        var mgrRole = roleOf(r.namemodirrr, reg, "manager");
+        var headRole = roleOf(r.reisvahed, reg, "unitHead");
+        var deptRole = roleOf(r.reisemoteghazi11, reg, "dept");
         var purchaseType = U.cellText(r.noetayeh) || "";
         var order = {
           formNumber: formNumber,
@@ -184,6 +367,17 @@ App.model = (function () {
           creator: U.cellText(r.Creator),
           applicantName: person.name,
           applicantTitle: person.title,
+          applicantLabel: appRole.label,
+          applicantKey: appRole.key,
+          managerRaw: U.cellText(r.namemodirrr),
+          managerLabel: mgrRole.label,
+          managerKey: mgrRole.key,
+          unitHeadRaw: U.cellText(r.reisvahed),
+          unitHeadLabel: headRole.label,
+          unitHeadKey: headRole.key,
+          deptRaw: U.cellText(r.reisemoteghazi11),
+          deptLabel: deptRole.label,
+          deptKey: deptRole.key,
           createDate: createDate,
           acceptDate: acceptDate,
           needDate: needDate,
@@ -191,9 +385,9 @@ App.model = (function () {
           purpose: U.cellText(r.jahatestefadeh),
           notes: U.cellText(r.tozihat2),
           applicantRaw: U.cellText(r.Applicant),
-          applicantDept: U.cellText(r.reisemoteghazi11),
-          managerName: U.cellText(r.namemodirrr),
-          unitHead: U.cellText(r.reisvahed),
+          applicantDept: deptRole.label,
+          managerName: mgrRole.label,
+          unitHead: headRole.label,
           itemDescs: [],
           orderNo: orderNo,
           source: source,
@@ -783,12 +977,27 @@ App.model = (function () {
       .filter(Boolean)).sort();
     var statuses = U.uniq(orders.map(function (o) { return o.status; }).filter(Boolean)).sort();
 
-    /* filter lists for the 4 applicant fields of Form 23 */
+    /* months present in the data, per Form 23 year */
+    var monthsByYear = {}, allMonths = {};
+    orders.forEach(function (o9) {
+      if (!o9.createDate) return;
+      var y9 = String(o9.createDate.jy);
+      if (!monthsByYear[y9]) monthsByYear[y9] = {};
+      monthsByYear[y9][o9.createDate.jm] = 1;
+      allMonths[o9.createDate.jm] = 1;
+    });
+    Object.keys(monthsByYear).forEach(function (y9) {
+      monthsByYear[y9] = Object.keys(monthsByYear[y9]).map(Number).sort(function (a9, b9) { return a9 - b9; });
+    });
+    var months = Object.keys(allMonths).map(Number).sort(function (a9, b9) { return a9 - b9; });
+
+    /* filter lists for the 4 applicant fields of Form 23 (all times, clean labels) */
+    var allOpts = filterOptions({ orders: orders }, "", "");
     var filterValues = {
-      applicant: U.uniq(orders.map(function (o) { return o.applicantRaw; })).sort(),
-      manager: U.uniq(orders.map(function (o) { return o.managerName; })).sort(),
-      unitHead: U.uniq(orders.map(function (o) { return o.unitHead; })).sort(),
-      dept: U.uniq(orders.map(function (o) { return o.applicantDept; })).sort()
+      applicant: allOpts.applicant.map(function (x) { return x.label; }),
+      manager: allOpts.manager.map(function (x) { return x.label; }),
+      unitHead: allOpts.unitHead.map(function (x) { return x.label; }),
+      dept: allOpts.dept.map(function (x) { return x.label; })
     };
 
     /* monthly deliveries (count of final forms) */
@@ -833,6 +1042,8 @@ App.model = (function () {
       stats: stats,
       kpis: kpis,
       years: years,
+      months: months,
+      monthsByYear: monthsByYear,
       statuses: statuses,
       filterValues: filterValues,
       deliveryUnits: deliveryUnits,
@@ -859,6 +1070,12 @@ App.model = (function () {
     isService: isService,
     normUnit: normUnit,
     parseApplicant: parseApplicant,
+    splitPerson: splitPerson,
+    cleanTitle: cleanTitle,
+    titleKey: titleKey,
+    nameKey: nameKey,
+    filterOptions: filterOptions,
+    matches: matches,
     qtyText: qtyText
   };
 })();
