@@ -14,7 +14,7 @@ onto one page. The browser reads them locally and shows a Persian (RTL) report a
 | Page | Content |
 |---|---|
 | **بارگذاری** | Two upload buttons (one for Form 23, one for Form 67), sheet detection per form, row counts |
-| **سفارشات** | The fixed 10-column order report: search, 4 applicant filters, year/status filter, row detail, `.xlsx` export |
+| **سفارشات** | The fixed 10-column order report: search, 4 applicant filters, year/status filter, row detail, `.xlsx` download, Excel share, copy table, print |
 | **سلامت داده** | Every data-quality code with counts and examples, linking statistics |
 
 The 10 report columns of `سفارشات`, in order and with their source:
@@ -43,6 +43,19 @@ The 4 filter drop-downs use Form 23 first-sheet fields: `متقاضی/نام` (`
 
 The dashboard code is still in the project (`js/dashboard.js`, `js/model.js` measures, MESC rollup),
 but its tab is hidden for now.
+
+## Themes and actions
+
+- **تم** in the top bar switches between four themes: `روشن` (light), `تیره` (dark), `کاغذی` (paper)
+  and `آبی` (blue). The choice is saved in this browser with the other settings.
+- **چاپ** prints the whole filtered report (all pages), not only the rows on screen. It uses a white
+  page, A4 landscape, a small header with the date and row count, and full text in the long columns.
+- **ارسال فایل اکسل** builds the same workbook and sends it with the share sheet of the device
+  (`navigator.share`). If the browser has no file share, it saves the file and asks you to attach it
+  to an email or a message. Nothing is sent without your action.
+- **کپی جدول** copies the rows on the current page, with the column headers, as a table (HTML) and
+  as tab-separated text. You can paste it into Excel, Word or a message.
+- **دانلود سفارشات.xlsx** still saves the workbook file.
 
 ## Use
 

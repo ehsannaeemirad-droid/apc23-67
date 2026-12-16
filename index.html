@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>سفارشات و وضعیت اقلام — فرم ۲۳ و فرم ۶۷</title>
-<link rel="stylesheet" href="css/app.css?v=10">
+<link rel="stylesheet" href="css/app.css?v=11">
 </head>
 <body>
 
@@ -22,8 +22,16 @@
     <button data-view="quality">سلامت داده</button>
   </nav>
   <div class="actions">
+    <label class="themewrap" title="رنگ و تم صفحه">تم
+      <select id="themeSelect" aria-label="تم صفحه">
+        <option value="light">روشن</option>
+        <option value="dark">تیره</option>
+        <option value="paper">کاغذی</option>
+        <option value="blue">آبی</option>
+      </select>
+    </label>
     <button id="btnSettings" class="ghost" title="تنظیمات و پشتیبان">تنظیمات</button>
-    <button id="btnPrint" class="ghost" title="چاپ صفحه">چاپ</button>
+    <button id="btnPrint" class="ghost" title="چاپ گزارش">چاپ</button>
   </div>
 </header>
 
@@ -96,9 +104,12 @@
         <option value="500">۵۰۰ سطر</option>
       </select>
       <button id="btnExport" class="primary">دانلود سفارشات.xlsx</button>
+      <button id="btnShare" class="ghost" title="ارسال فایل اکسل با برنامه‌های دیگر دستگاه">ارسال فایل اکسل</button>
+      <button id="btnCopy" class="ghost" title="کپی سطرهای همین صفحه برای چسباندن در اکسل یا پیام">کپی جدول</button>
     </div>
     <div class="datanote" id="repLetterNote" hidden></div>
     <div class="tablemeta" id="repMeta"></div>
+    <div class="printhead" id="printHead"></div>
     <div class="tablebox">
       <table id="repTable" class="grid">
         <thead></thead>
@@ -180,7 +191,7 @@
       <label class="ghost filebtn">بازگردانی پشتیبان<input type="file" id="restoreInput" accept=".json" hidden></label>
       <button type="button" id="btnWipe" class="danger">پاک‌کردن همه داده‌های این دستگاه</button>
     </div>
-    <p class="muted small">شماره نامه‌هایی که دستی وارد می‌کنید و تنظیمات، فقط در همین مرورگر ذخیره می‌شوند.</p>
+    <p class="muted small">تم صفحه و شماره نامه‌هایی که دستی وارد می‌کنید و تنظیمات، فقط در همین مرورگر ذخیره می‌شوند.</p>
     <div class="dlgfoot"><button value="close" class="primary">بستن</button></div>
   </form>
 </dialog>
@@ -191,17 +202,17 @@
 </div>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/i18n.fa.js?v=10"></script>
-<script src="js/util.js?v=10"></script>
-<script src="js/jalali.js?v=10"></script>
-<script src="js/dates.js?v=10"></script>
-<script src="js/schema.js?v=10"></script>
-<script src="js/read.js?v=10"></script>
-<script src="js/model.js?v=10"></script>
-<script src="js/store.js?v=10"></script>
-<script src="js/exportxlsx.js?v=10"></script>
-<script src="js/ui.js?v=10"></script>
-<script src="js/dashboard.js?v=10"></script>
-<script src="js/main.js?v=10"></script>
+<script src="js/i18n.fa.js?v=11"></script>
+<script src="js/util.js?v=11"></script>
+<script src="js/jalali.js?v=11"></script>
+<script src="js/dates.js?v=11"></script>
+<script src="js/schema.js?v=11"></script>
+<script src="js/read.js?v=11"></script>
+<script src="js/model.js?v=11"></script>
+<script src="js/store.js?v=11"></script>
+<script src="js/exportxlsx.js?v=11"></script>
+<script src="js/ui.js?v=11"></script>
+<script src="js/dashboard.js?v=11"></script>
+<script src="js/main.js?v=11"></script>
 </body>
 </html>

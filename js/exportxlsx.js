@@ -138,5 +138,31 @@ App.exportxlsx = (function () {
     return name;
   }
 
-  return { build: build, download: download, fileName: fileName, writeOptions: writeOptions };
+  /** The workbook as a File object, for the share sheet of the device. */
+  function workbookFile(model, opts) {
+    var wb = build(model, opts);
+    var name = fileName();
+    var buf = XLSX.write(wb, Object.assign({ type: "array" }, writeOptions()));
+    var file = new File([buf], name, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    return { file: file, name: name };
+  }
+
+  /** Send the workbook with the share sheet of the device. If the browser has no file
+   *  share, save the file and let the user attach it to an email or a message. */
+  function share(model, opts) {
+    var f = workbookFile(model, opts);
+    if (navigator.canShare && navigator.share && navigator.canShare({ files: [f.file] })) {
+      return navigator.share({ files: [f.file], title: "گزارش سفارشات", text: "گزارش سفارشات — فرم ۲۳ و ۶۷" })
+        .then(function () { return { mode: "shared", name: f.name }; })
+        .catch(function (e) {
+          if (e && e.name === "AbortError") return { mode: "cancelled", name: f.name };
+          download(model, opts);
+          return { mode: "downloaded", name: f.name };
+        });
+    }
+    download(model, opts);
+    return Promise.resolve({ mode: "downloaded", name: f.name });
+  }
+
+  return { build: build, download: download, share: share, workbookFile: workbookFile, fileName: fileName, writeOptions: writeOptions };
 })();

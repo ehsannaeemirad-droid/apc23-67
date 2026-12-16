@@ -9,7 +9,8 @@ App.ui = (function () {
 
   var model = null;
   var lastParsed = null;
-  var settings = { faDigits: false, gregorian: false };
+  var DEFAULT_SETTINGS = { faDigits: false, gregorian: false, theme: "light" };
+  var settings = { faDigits: false, gregorian: false, theme: "light" };
   var letters = {};
   var state = { q: "", year: "", status: "", applicant: "", manager: "", unitHead: "", dept: "", hideDrafts: true, page: 0, pageSize: 100 };
 
@@ -494,10 +495,115 @@ App.ui = (function () {
     document.getElementById("overlay").hidden = true;
   }
 
+  /* ---------------- theme + actions ---------------- */
+  function applyTheme() {
+    var t = settings.theme || "light";
+    document.documentElement.setAttribute("data-theme", t);
+    var sel = document.getElementById("themeSelect");
+    if (sel) sel.value = t;
+  }
+
+  /** Print the whole filtered report (all pages), not only the rows on screen. */
+  function printReport() {
+    if (!model) {
+      if (App.main && App.main.go) App.main.go("report");
+      window.print();
+      return;
+    }
+    if (App.main && App.main.go) App.main.go("report");
+    var rows = filteredRows();
+    var head = document.getElementById("printHead");
+    if (head) {
+      head.innerHTML = '<div class="ptitle">گزارش سفارشات — فرم ۲۳ و فرم ۶۷</div>' +
+        '<div class="pmeta">تاریخ چاپ: ' + esc(D.jalaliStr(D.todayJalali())) + " — " + num(rows.length) + " سطر</div>";
+    }
+    var oldSize = state.pageSize, oldPage = state.page;
+    state.pageSize = Math.max(rows.length, 1);
+    state.page = 0;
+    renderReport();
+    var restored = false;
+    function restore() {
+      if (restored) return;
+      restored = true;
+      state.pageSize = oldSize;
+      state.page = oldPage;
+      window.removeEventListener("afterprint", restore);
+      renderReport();
+    }
+    window.addEventListener("afterprint", restore);
+    window.print();
+    setTimeout(restore, 1500);
+  }
+
+  /** Rows of the page that is on screen right now. */
+  function currentPageRows() {
+    var rows = filteredRows();
+    var pages = Math.max(1, Math.ceil(rows.length / state.pageSize));
+    var page = Math.min(Math.max(state.page, 0), pages - 1);
+    var start = page * state.pageSize;
+    return { rows: rows.slice(start, start + state.pageSize), total: rows.length };
+  }
+
+  /** Copy the table on screen (with the headers) for Excel, Word or a message. */
+  async function copyVisibleTable() {
+    if (!model) { toast("اول فایل‌ها را بارگذاری کنید."); return; }
+    var page = currentPageRows();
+    if (!page.rows.length) { toast("سطری برای کپی نیست."); return; }
+    var headers = I.reportHeaders;
+    function oneLine(v) { return String(v === null || v === undefined ? "" : v).replace(/[\t\r\n]+/g, " ").trim(); }
+    var lines = [headers.map(oneLine).join("\t")];
+    page.rows.forEach(function (o) { lines.push(o.report.map(oneLine).join("\t")); });
+    var text = lines.join("\n");
+    var html = '<table dir="rtl" border="1"><thead><tr>' +
+      headers.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      page.rows.map(function (o) {
+        return "<tr>" + o.report.map(function (v) { return "<td>" + esc(v || "") + "</td>"; }).join("") + "</tr>";
+      }).join("") + "</tbody></table>";
+    var copied = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.write && window.ClipboardItem) {
+        await navigator.clipboard.write([new ClipboardItem({
+          "text/plain": new Blob([text], { type: "text/plain" }),
+          "text/html": new Blob([html], { type: "text/html" })
+        })]);
+        copied = true;
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch (e) { copied = false; }
+    if (!copied) {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { copied = document.execCommand("copy"); } catch (e2) { copied = false; }
+      document.body.removeChild(ta);
+    }
+    if (copied) toast("جدول کپی شد: " + num(page.rows.length) + " سطر همین صفحه، همراه سرستون‌ها");
+    else toast("کپی در این مرورگر ممکن نشد.");
+  }
+
+  /** Send the Excel file with the share sheet, or save it for attaching to a message. */
+  async function shareWorkbook() {
+    if (!model) { toast("اول فایل‌ها را بارگذاری کنید."); return; }
+    try {
+      var res = await App.exportxlsx.share(model);
+      if (res.mode === "shared") toast("فایل اکسل برای ارسال آماده شد.");
+      else if (res.mode === "downloaded") toast("این مرورگر ارسال مستقیم ندارد؛ فایل ذخیره شد. آن را در ایمیل یا پیام پیوست کنید: " + res.name);
+      else if (res.mode === "cancelled") toast("ارسال لغو شد.");
+    } catch (err) {
+      toast("ارسال فایل ممکن نشد: " + (err && err.message ? err.message : String(err)));
+    }
+  }
+
   /* ---------------- wiring ---------------- */
   function applySettings() {
     document.getElementById("setFaDigits").checked = !!settings.faDigits;
     document.getElementById("setGregorian").checked = !!settings.gregorian;
+    applyTheme();
   }
 
   function bind() {
@@ -522,7 +628,14 @@ App.ui = (function () {
       var name = App.exportxlsx.download(model);
       toast("فایل ساخته شد: " + name);
     };
-    document.getElementById("btnPrint").onclick = function () { window.print(); };
+    document.getElementById("btnPrint").onclick = printReport;
+    document.getElementById("btnCopy").onclick = copyVisibleTable;
+    document.getElementById("btnShare").onclick = shareWorkbook;
+    document.getElementById("themeSelect").onchange = function (e) {
+      settings.theme = e.target.value;
+      App.store.set("settings", settings);
+      applyTheme();
+    };
 
     /* settings */
     document.getElementById("btnSettings").onclick = function () {
@@ -571,9 +684,10 @@ App.ui = (function () {
       if (!confirm("همه داده‌های ذخیره‌شده در این دستگاه پاک شود؟ (فایل‌های اکسل شما دست‌نخورده می‌مانند)")) return;
       await App.store.wipe();
       letters = {};
-      settings = { faDigits: false, gregorian: false };
+      settings = { faDigits: false, gregorian: false, theme: "light" };
       toast("داده‌های دستگاه پاک شد.");
       applySettings();
+      renderReport();
     };
   }
 
@@ -582,7 +696,10 @@ App.ui = (function () {
     setModel: function (m) { model = m; refreshFilters(); renderReport(); renderQuality(); renderUpload(null); updateRunInfo(); if (App.dashboard) App.dashboard.render(m); },
     getModel: function () { return model; },
     getSettings: function () { return settings; },
-    setSettings: function (s) { settings = s; },
+    setSettings: function (s) {
+      settings = Object.assign({}, DEFAULT_SETTINGS, s || {});
+      applyTheme();
+    },
     getLetters: function () { return letters; },
     setLetters: function (l) { letters = l || {}; },
     renderReport: renderReport,
