@@ -324,6 +324,28 @@ section("Unit mismatch does not compute remaining");
   eq("unit mismatch issue", !!m2.issues.UNIT_MISMATCH, true);
 }
 
+/* Form 23 header without the 5 optional columns: loads with a warning, cells stay blank */
+section("Form 23 header without optional columns");
+{
+  const opt = ["jahatestefadeh", "tozihat2", "jahatestefadeh_27", "foriatkharid", "reisemoteghazi11"];
+  const keep = h23keys.map((k, i) => (opt.indexOf(k) === -1 ? i : -1)).filter((i) => i !== -1);
+  const keys = keep.map((i) => h23keys[i]);
+  const rows = h23rows.map((r) => keep.map((i) => r[i]));
+  const tbl = (ws) => App.read.sheetToTable(ws);
+  const p3 = App.read.assemble([sheet(keys, rows), i23, s23, p23, h67, i67].map(tbl), []);
+  eq("optional columns missing: no errors", p3.errors, []);
+  ok("optional columns missing: one warning names the 5 columns", p3.warnings.length === 1 && opt.every((k) => p3.warnings[0].indexOf(k) !== -1), p3.warnings.join(" | "));
+  const m3 = App.model.build(p3, {});
+  eq("optional columns missing: orders still built", m3.stats.orders, 3);
+  const o3 = m3.orderByNo["23099999"];
+  eq("optional columns missing: letter, unit, purpose, dept stay blank", [o3.report[1], o3.report[3], o3.report[4], o3.deptLabel, o3.urgency], ["", "", "", "", ""]);
+  eq("optional columns missing: dept filter list is empty", m3.filterValues.dept, []);
+  eq("optional columns missing: warning reaches the model", m3.warnings, p3.warnings);
+  const keepBad = h23keys.map((k, i) => (k !== "FormStatus" ? i : -1)).filter((i) => i !== -1);
+  const p4 = App.read.assemble([sheet(keepBad.map((i) => h23keys[i]), h23rows.map((r) => keepBad.map((i) => r[i]))), i23, s23, p23, h67, i67].map(tbl), []);
+  ok("a missing required column still stops the import", p4.errors.length === 1 && p4.errors[0].indexOf("FormStatus") !== -1, p4.errors.join(" | "));
+}
+
 /* ---------------- real files (local only) ---------------- */
 if (process.argv.indexOf("--real") !== -1) {
   section("Real exports (local only)");

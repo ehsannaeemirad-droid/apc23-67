@@ -20,9 +20,9 @@ App.schema = {
   required: {
     "f23.header": ["FormNumber", "FormStatus", "FormStatusReason", "CreateDate", "CreateDatePersian",
       "Creator", "Applicant", "AcceptanceDate", "PersianAcceptanceDate", "bargdarkhastavaliyeh_22",
-      "eslah", "jahatestefadeh", "tozihat2", "jahatestefadeh_27", "foriatkharid", "tarikh2niyaz",
+      "eslah", "tarikh2niyaz",
       "shomarehparvandeh", "manbakharid", "tarikhniyaz", "noetayeh", "shomareanbar", "noekharidd1d",
-      "satehkharid", "mamorkharid1", "reisemoteghazi11", "namemodirrr", "reisvahed"],
+      "satehkharid", "mamorkharid1", "namemodirrr", "reisvahed"],
     "f23.items": ["FormNumber", "koamaliati", "sharhkala", "meghdar", "vahedkala", "shomaretabaghehbandi"],
     "f23.serial": ["FormNumber", "shoreserial1", "shomaremarkaz", "tedadaghlam"],
     "f23.purchase": ["FormNumber", "shomareresid_90", "ravalkharid", "nameforoshandeh"],
@@ -32,6 +32,12 @@ App.schema = {
       "shomarepersoneli", "namevahed"],
     "f67.items": ["FormNumber", "quantity", "UNIT1", "MESC", "ITNO", "ITEMDESCRIPTION",
       "shomaredarkhast", "quantity_1", "UNIT2", "MESC_42", "ITNO_30"]
+  },
+
+  /* Keys the app reads but some exports do not have. A missing one gives a warning,
+     not an error: the related report cells and filters stay blank. */
+  optional: {
+    "f23.header": ["jahatestefadeh", "tozihat2", "jahatestefadeh_27", "foriatkharid", "reisemoteghazi11"]
   },
 
   /* Values that are system defaults in the source, never real business values. */

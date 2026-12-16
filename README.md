@@ -38,6 +38,11 @@ A Form 67 form belongs to a Form 23 order when its item lines point to the order
 their numbers and statuses are joined with ` , ` in the same order. A value with no
 source stays blank (never a dash).
 
+Five Form 23 header columns are optional: `jahatestefadeh`, `tozihat2`, `jahatestefadeh_27`,
+`foriatkharid`, `reisemoteghazi11`. An export without them loads with a warning, and the cells and
+filters that read them stay blank. All other header keys are required: if one is missing, the app
+stops with a message that names the sheet and the missing columns.
+
 The 4 filter drop-downs use Form 23 first-sheet fields: `متقاضی/نام` (`Applicant`),
 `نام مدیر متقاضی` (`namemodirrr`), `رئیس واحد` (`reisvahed`), `متقاضی/اداره` (`reisemoteghazi11`).
 

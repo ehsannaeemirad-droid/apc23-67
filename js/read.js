@@ -93,6 +93,13 @@ App.read = (function () {
       if (missing.length) {
         out.errors.push("شیت «" + table.name + "» (" + label + ") این ستون‌ها را ندارد: " + missing.join(", "));
       }
+      var optional = (App.schema.optional && App.schema.optional[shape + "." + role]) || [];
+      if (optional.length) {
+        var missOpt = missingKeys(table, optional);
+        if (missOpt.length) {
+          out.warnings.push("شیت «" + table.name + "» (" + label + ") این ستون‌های اختیاری را ندارد و خالی در نظر گرفته می‌شود: " + missOpt.join(", "));
+        }
+      }
     });
 
     return out;
