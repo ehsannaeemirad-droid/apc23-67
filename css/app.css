@@ -381,6 +381,10 @@ select { padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 
 .pk-count { flex: 0 0 auto; font-size: 10.5px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .pk-empty { padding: 8px 10px; font-size: 12px; color: var(--ink-soft); }
 @media print { .pk-menu { display: none !important; } }
+@media (max-width: 600px) {
+  .picker { flex: 1 1 160px; max-width: none; }
+  .pk-menu { max-width: calc(100vw - 24px); }
+}
 .chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-soft); user-select: none; }
 .chk input { accent-color: var(--accent); }
 
@@ -417,6 +421,7 @@ table.grid tbody td {
 }
 table.grid tbody tr:hover td { background: var(--hover); }
 table.grid tbody tr { cursor: pointer; }
+table.grid tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 table.grid.small tbody td { font-size: 12px; padding: 5px 8px; }
 td.num, th.num { text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
 td.mono { font-variant-numeric: tabular-nums; white-space: nowrap; direction: ltr; text-align: right; }
@@ -510,9 +515,16 @@ td.mono { font-variant-numeric: tabular-nums; white-space: nowrap; direction: lt
 
 /* ---------- misc ---------- */
 .toast {
-  position: fixed; inset-inline: 0; bottom: 20px; margin: auto; width: fit-content;
-  background: var(--strong-bg); color: var(--strong-ink); padding: 8px 16px; border-radius: 999px; font-size: 13px; z-index: 90;
+  position: fixed; inset-inline: 0; bottom: 20px; margin-inline: auto; width: fit-content;
+  max-width: calc(100vw - 24px); text-align: center;
+  background: var(--strong-bg); color: var(--strong-ink); padding: 8px 16px; border-radius: 14px; font-size: 13px; z-index: 90;
   opacity: 0; transition: opacity .2s; pointer-events: none;
+}
+
+/* clear keyboard focus for every control */
+button:focus-visible, select:focus-visible, input[type="search"]:focus-visible, .pk-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .toast.show { opacity: 1; }
 .hero { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; text-align: center; }
@@ -523,7 +535,7 @@ td.mono { font-variant-numeric: tabular-nums; white-space: nowrap; direction: lt
 
 @media print {
   .appbar, .toolbar, .pager, .drawer, .drawerback, .overlay, .actions, .tabs, .datanote,
-  .upgrid, .privacy, .hintbox, .tablemeta, .cards, .checklist { display: none !important; }
+  .upgrid, .privacy, .hintbox, .tablemeta, .cards, .checklist, .pk-chips { display: none !important; }
   .view { display: none !important; }
   #view-report { display: block !important; }
   html, body { background: #fff !important; color: #000 !important; }

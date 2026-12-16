@@ -202,6 +202,10 @@ App.ui = (function () {
     function toggle(v) {
       var i = selected.indexOf(v);
       if (i === -1) selected.push(v); else selected.splice(i, 1);
+      /* after a pick, clear the typed text so the whole list is visible again */
+      query = "";
+      input.value = "";
+      active = -1;
       renderChips();
       renderMenu();
       changed();
@@ -215,9 +219,10 @@ App.ui = (function () {
       changed();
     }
 
-    /* keep the focus in the input while the user clicks options or chips */
-    menu.addEventListener("mousedown", function (e) { e.preventDefault(); });
-    chips.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    /* keep the focus in the input while the user clicks an option or a chip,
+       but let the menu scrollbar work normally */
+    menu.addEventListener("mousedown", function (e) { if (e.target.closest(".pk-opt")) e.preventDefault(); });
+    chips.addEventListener("mousedown", function (e) { if (e.target.closest(".pk-x")) e.preventDefault(); });
     menu.addEventListener("click", function (e) {
       if (e.target.closest(".pk-all")) {
         if (selected.length) {
@@ -241,6 +246,12 @@ App.ui = (function () {
     });
     input.addEventListener("focus", function () { open(); renderMenu(); });
     input.addEventListener("click", function () { open(); renderMenu(); });
+    input.addEventListener("blur", function () {
+      /* close when focus leaves the whole control (Tab, click on empty space) */
+      setTimeout(function () {
+        if (isOpen() && !el.contains(document.activeElement)) close();
+      }, 0);
+    });
     input.addEventListener("input", function () {
       query = input.value;
       active = 0;
@@ -356,9 +367,12 @@ App.ui = (function () {
     var thead = table.tHead, tbody = table.tBodies[0];
     var meta = document.getElementById("repMeta");
     var note = document.getElementById("repLetterNote");
+        var toolbar = document.querySelector("#view-report .toolbar");
+    if (toolbar) toolbar.hidden = !model;
     if (!model) {
       thead.innerHTML = "";
-      tbody.innerHTML = '<tr><td class="empty">هنوز فایلی بارگذاری نشده است. از تب «بارگذاری» شروع کنید.</td></tr>';
+      tbody.innerHTML = '<tr><td class="empty">هنوز فایلی بارگذاری نشده است. فایل‌های فرم ۲۳ و فرم ۶۷ را بارگذاری کنید.' +
+        '<div style="margin-top:10px"><button type="button" class="primary" id="emptyGoUpload">رفتن به بارگذاری</button></div></td></tr>';
       meta.innerHTML = "";
       if (note) { note.hidden = true; note.innerHTML = ""; }
       document.getElementById("repPager").innerHTML = "";
@@ -388,6 +402,10 @@ App.ui = (function () {
 
     tbody.innerHTML = html || '<tr><td class="empty" colspan="' + headers.length + '">با این فیلترها سطری پیدا نشد.</td></tr>';
     tbody.onclick = function (ev) {
+      if (ev.target.closest("#emptyGoUpload")) {
+        if (App.main && App.main.go) App.main.go("upload");
+        return;
+      }
       var tr = ev.target.closest("tr[data-idx]");
       if (!tr) return;
       var o = rows[+tr.getAttribute("data-idx")];
@@ -590,18 +608,26 @@ App.ui = (function () {
     document.getElementById("drawerBack").hidden = false;
 
     var saveBtn = document.getElementById("letterSave");
-    if (saveBtn) {
-      saveBtn.onclick = function () {
-        var val = (document.getElementById("letterInput").value || "").trim();
-        o.letterNo = val;
-        o.report[1] = val;
-        if (o.orderNo) {
-          if (val) letters[o.orderNo] = val; else delete letters[o.orderNo];
-        }
-        App.store.set("letters", letters);
-        o.search = App.model.searchText(o); /* the new letter number must be findable */
-        renderReport();
-        toast("شماره نامه ذخیره شد.");
+    var letterInput = document.getElementById("letterInput");
+    function saveLetter() {
+      if (!letterInput) return;
+      var val = (letterInput.value || "").trim();
+      o.letterNo = val;
+      o.report[1] = val;
+      if (o.orderNo) {
+        if (val) letters[o.orderNo] = val; else delete letters[o.orderNo];
+      } else if (val) {
+        toast("این فرم شماره پرونده ندارد؛ شماره نامه فقط تا بارگذاری بعدی نمایش داده می‌شود.");
+      }
+      App.store.set("letters", letters);
+      o.search = App.model.searchText(o); /* the new letter number must be findable */
+      renderReport();
+      if (o.orderNo || !val) toast("شماره نامه ذخیره شد.");
+    }
+    if (saveBtn) saveBtn.onclick = saveLetter;
+    if (letterInput) {
+      letterInput.onkeydown = function (ev) {
+        if (ev.key === "Enter") { ev.preventDefault(); saveLetter(); }
       };
     }
     function kv(k, v) { parts.push("<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>"); }
@@ -616,7 +642,7 @@ App.ui = (function () {
   function renderQuality() {
     var el = document.getElementById("qualityBody");
     if (!model) {
-      el.innerHTML = '<div class="hero"><h2>هنوز داده‌ای نیست</h2><p class="muted">دو فایل اکسل را در تب «بارگذاری» رها کنید.</p></div>';
+      el.innerHTML = '<div class="hero"><h2>هنوز داده‌ای نیست</h2><p class="muted">دو فایل اکسل فرم ۲۳ و فرم ۶۷ را در تب «بارگذاری» انتخاب کنید.</p></div>';
       return;
     }
     var s = model.stats, l = model.linkStats;
@@ -707,8 +733,8 @@ App.ui = (function () {
   /** Print the whole filtered report (all pages), not only the rows on screen. */
   function printReport() {
     if (!model) {
-      if (App.main && App.main.go) App.main.go("report");
-      window.print();
+      toast("اول فایل‌های فرم ۲۳ و فرم ۶۷ را بارگذاری کنید.");
+      if (App.main && App.main.go) App.main.go("upload");
       return;
     }
     if (App.main && App.main.go) App.main.go("report");
@@ -809,6 +835,21 @@ App.ui = (function () {
 
   function bind() {
     document.getElementById("repSearch").oninput = function (e) { state.q = e.target.value; state.page = 0; renderReport(); };
+    document.getElementById("btnResetFilters").onclick = function () {
+      state.q = "";
+      state.year = "";
+      state.month = "";
+      state.status = [];
+      state.applicant = [];
+      state.manager = [];
+      state.unitHead = [];
+      state.dept = [];
+      state.page = 0;
+      document.getElementById("repSearch").value = "";
+      refreshFilters();
+      renderReport();
+      toast("فیلترها پاک شد.");
+    };
     document.getElementById("repYear").onchange = function (e) {
       state.year = e.target.value;
       state.month = "";
@@ -831,6 +872,9 @@ App.ui = (function () {
     document.getElementById("qSearch").oninput = function () { renderQuality(); };
     document.getElementById("drawerClose").onclick = closeDrawer;
     document.getElementById("drawerBack").onclick = closeDrawer;
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !document.getElementById("drawer").hidden) closeDrawer();
+    });
 
     document.getElementById("btnExport").onclick = function () {
       if (!model) { toast("اول فایل‌ها را بارگذاری کنید."); return; }

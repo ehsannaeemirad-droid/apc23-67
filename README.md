@@ -55,7 +55,8 @@ Filters:
   is removed.
 - All drop-downs have a text box: type part of a name or title to find it quickly. Click items to
   pick several at once (or use ↑ ↓ and Enter). `همه …` clears that drop-down; `×` on a chip removes
-  one choice.
+  one choice. After a pick the typed text is cleared and the full list returns.
+- **پاک کردن فیلترها** clears the search box, the year and month, and every drop-down.
 
 The dashboard code is still in the project (`js/dashboard.js`, `js/model.js` measures, MESC rollup),
 but its tab is hidden for now.
