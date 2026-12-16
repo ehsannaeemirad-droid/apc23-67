@@ -11,7 +11,7 @@ App.ui = (function () {
   var lastParsed = null;
   var settings = { faDigits: false, gregorian: false };
   var letters = {};
-  var state = { q: "", year: "", status: "", hideDrafts: true, page: 0, pageSize: 100 };
+  var state = { q: "", year: "", status: "", applicant: "", manager: "", unitHead: "", dept: "", hideDrafts: true, page: 0, pageSize: 100 };
 
   function num(n) {
     var s = U.fmtNum(n);
@@ -31,7 +31,7 @@ App.ui = (function () {
   function statusBadge(order) {
     var k = order.statusKind;
     var cls = k === "final" ? "b-ok" : (k === "cancelled" ? "b-bad" : (k === "draft" ? "b-idle" : "b-info"));
-    return '<span class="badge ' + cls + '" title="' + esc(order.statusReason || "") + '">' + esc(order.status || "—") + "</span>";
+    return '<span class="badge ' + cls + '" title="' + esc(order.statusReason || "") + '">' + esc(order.status || "") + "</span>";
   }
 
   /* ---------------- run info ---------------- */
@@ -92,6 +92,24 @@ App.ui = (function () {
     cards.appendChild(note);
   }
 
+  /* ---------------- upload slots (one button for Form 23, one for Form 67) ---------------- */
+  var slots = { f23: null, f67: null };
+  function setSlot(kind, info) {
+    slots[kind] = info || null;
+    var p = kind === "f23" ? "23" : "67";
+    var nameEl = document.getElementById("fileName" + p);
+    var stEl = document.getElementById("upStatus" + p);
+    if (!nameEl || !stEl) return;
+    var it = slots[kind];
+    nameEl.textContent = it && it.name ? it.name : "فایلی انتخاب نشده است";
+    nameEl.className = "upname" + (it && it.name ? " has" : "");
+    if (!it) { stEl.textContent = "در انتظار انتخاب فایل"; stEl.className = "upstatus muted small"; }
+    else {
+      stEl.textContent = it.text || "";
+      stEl.className = "upstatus small " + (it.state === "bad" ? "bad" : (it.state === "ok" ? "ok" : "muted"));
+    }
+  }
+
   /* ---------------- report ---------------- */
   function fillSelect(el, values, allLabel, selected) {
     var html = '<option value="">' + esc(allLabel) + "</option>";
@@ -104,8 +122,13 @@ App.ui = (function () {
 
   function refreshFilters() {
     if (!model) return;
+    var fv = model.filterValues || {};
     fillSelect(document.getElementById("repYear"), model.years, "همه سال‌ها", state.year);
     fillSelect(document.getElementById("repStatus"), model.statuses, "همه وضعیت‌ها", state.status);
+    fillSelect(document.getElementById("repApplicant"), fv.applicant || [], "همه متقاضیان", state.applicant);
+    fillSelect(document.getElementById("repManager"), fv.manager || [], "همه مدیران متقاضی", state.manager);
+    fillSelect(document.getElementById("repUnitHead"), fv.unitHead || [], "همه رؤسای واحد", state.unitHead);
+    fillSelect(document.getElementById("repDept"), fv.dept || [], "همه اداره‌ها", state.dept);
     fillSelect(document.getElementById("dashYear"), model.years, "همه سال‌ها", App.dashboard.state.year);
     fillSelect(document.getElementById("dashUnit"), model.deliveryUnits, "همه واحدها", App.dashboard.state.unit);
   }
@@ -117,6 +140,10 @@ App.ui = (function () {
       if (state.hideDrafts && o.statusKind === "draft") return false;
       if (state.year && o.year !== +state.year) return false;
       if (state.status && o.status !== state.status) return false;
+      if (state.applicant && o.applicantRaw !== state.applicant) return false;
+      if (state.manager && o.managerName !== state.manager) return false;
+      if (state.unitHead && o.unitHead !== state.unitHead) return false;
+      if (state.dept && o.applicantDept !== state.dept) return false;
       if (q && o.search.indexOf(q) === -1) return false;
       return true;
     });
@@ -138,8 +165,7 @@ App.ui = (function () {
     var headers = I.reportHeaders.slice();
 
     thead.innerHTML = "<tr>" + headers.map(function (h, i) {
-      var extra = "";
-      if (i === 0 || i === 7) extra = ' class="num"';
+      var extra = i === 2 ? ' class="num"' : "";
       return "<th" + extra + ">" + esc(h) + "</th>";
     }).join("") + "</tr>";
 
@@ -173,51 +199,45 @@ App.ui = (function () {
       "<span>سطرهای سفارش: " + num(model.stats.orderLines) + "</span>"
     ].join("");
 
-    /* column 1 «شماره نامه» has no source column in the two exports: say so here,
-       and show how many rows already carry a number typed by hand. */
+    /* explain where شماره نامه comes from and how many rows carry one */
     if (note) {
       var filled = 0;
       for (var fi = 0; fi < model.reportSorted.length; fi++) {
-        if (model.reportSorted[fi].report[3]) filled++;
+        if (model.reportSorted[fi].report[1]) filled++;
       }
       note.hidden = false;
-      note.innerHTML = "<strong>ستون «شماره نامه»:</strong> در فایل‌های خروجی فرم ۲۳ و فرم ۶۷ هیچ ستونی برای شماره نامه نیست، پس این ستون از خود فایل پر نمی‌شود. " +
-        "روی هر سطر کلیک کنید و شماره را در کادر «شماره نامه» بنویسید. شماره در همین مرورگر ذخیره می‌شود: پس از بارگذاری دوباره همان‌جا می‌ماند و در فایل اکسل دانلودی هم می‌آید. " +
+      note.innerHTML = "<strong>ستون «شماره نامه»:</strong> از متن ستون jahatestefadeh (R) خوانده می‌شود و اگر آنجا نبود از tozihat2 (S)؛ " +
+        "مثلاً «به شماره نامه686433» می‌شود 686433. اگر شماره‌ای در متن نباشد، خانه خالی می‌ماند. " +
+        "می‌توانید در جزئیات هر سطر شماره را دستی هم وارد کنید؛ در همین مرورگر می‌ماند و در فایل اکسل دانلودی می‌آید. " +
         "<br>پرشده: " + num(filled) + " از " + num(model.reportSorted.length) + " سطر";
     }
 
     renderPager(rows.length, pages, start);
   }
 
-  /* the 13 report columns; a missing value stays an empty cell, never a dash */
+  /* the 10 report columns; a missing value stays an empty cell, never a dash */
   function cellHtml(o, c) {
     switch (c) {
       case 0:
-        return '<td class="num">' + esc(settings.faDigits ? U.faDigits(o.report[0]) : o.report[0]) + "</td>";
+        return '<td class="num"><strong>' + esc(o.report[0] || "") + "</strong></td>";
       case 1:
-        return '<td class="num"><strong>' + esc(o.report[1] || "") + "</strong></td>";
+        return td("mono", esc(o.report[1] || ""), o.reportMeta[1].title);
       case 2:
-        return td("", esc(o.report[2] || ""), o.reportMeta[2].title);
+        return '<td class="num">' + esc(displayJalali(o.createDate, o.report[2])) + "</td>";
       case 3:
-        return td("letter", esc(o.report[3] || ""), o.reportMeta[3].title);
+        return td("", esc(o.report[3] || ""), o.reportMeta[3].title);
       case 4:
-        return '<td><div class="wrap2" title="' + esc(o.report[4]) + '">' + esc(o.report[4] || "") + "</div></td>";
+        return '<td><div class="wrap2" title="' + esc(o.report[4] || "") + '">' + esc(o.report[4] || "") + "</div></td>";
       case 5:
-        return td("unit", esc(o.report[5] || ""), o.reportMeta[5].title);
+        return '<td><div class="wrap5" title="' + esc(o.report[5] || "") + '">' + esc(o.report[5] || "") + "</div></td>";
       case 6:
-        return td("", esc(o.report[6] || ""), o.reportMeta[6].title);
+        return "<td>" + statusBadge(o) + "</td>";
       case 7:
-        return '<td class="num">' + esc(displayJalali(o.createDate, o.report[7])) + "</td>";
+        return td("mono", esc(o.report[7] || ""), o.reportMeta[7].title);
       case 8:
-        return '<td>' + statusBadge(o) + "</td>";
+        return td("mono", esc(o.report[8] || ""), o.reportMeta[8].title);
       case 9:
         return td("", esc(o.report[9] || ""), o.reportMeta[9].title);
-      case 10:
-        return '<td><div class="wrap2" title="' + esc(o.report[10]) + '">' + esc(o.report[10] || "") + "</div></td>";
-      case 11:
-        return td("mono", esc(o.report[11] || ""), o.reportMeta[11].title);
-      case 12:
-        return td("mono", esc(o.report[12] || ""), o.reportMeta[12].title);
       default:
         return "<td></td>";
     }
@@ -278,8 +298,13 @@ App.ui = (function () {
     kv("تاریخ نیاز", o.needDate ? D.jalaliStr(o.needDate) : "—");
     kv("واحد / جهت استفاده", o.unit || "—");
     kv("متقاضی", o.applicantName + (o.applicantTitle ? " · " + o.applicantTitle : ""));
+    kv("متقاضی/نام (Applicant)", o.applicantRaw || "—");
+    kv("نام مدیر متقاضی", o.managerName || "—");
+    kv("رئیس واحد", o.unitHead || "—");
+    kv("متقاضی/اداره", o.applicantDept || "—");
     kv("ایجادکننده", o.creator || "—");
     kv("شرح", o.purpose || "—");
+    kv("شرح اقلام (Datagrid1)", o.itemDescs && o.itemDescs.length ? o.itemDescs.join(" , ") : "—");
     kv("کارشناس خرید", o.buyer || "—");
     kv("سطح خرید", o.purchaseLevel || "—");
     kv("فوریت", o.urgency || "—");
@@ -287,7 +312,7 @@ App.ui = (function () {
     kv("روند خرید ادامه دارد", o.continuePurchase || "—");
     parts.push("</dl>");
 
-    parts.push('<h3>شماره نامه</h3><p class="muted small">در فایل‌های خروجی ستونی برای شماره نامه وجود ندارد. اگر می‌دانید، همین‌جا وارد کنید تا در گزارش و خروجی بیاید. با بارگذاری دوباره هم پاک نمی‌شود.</p>');
+    parts.push('<h3>شماره نامه</h3><p class="muted small">این شماره از متن jahatestefadeh (R) یا tozihat2 (S) خوانده شده است. اگر درست نیست یا خالی است، همین‌جا بنویسید تا در گزارش و خروجی بیاید. با بارگذاری دوباره هم پاک نمی‌شود.</p>');
     parts.push('<input id="letterInput" type="text" placeholder="مثال: 626263" value="' + esc(o.letterNo || "") +
       '" style="padding:6px 10px;border:1px solid var(--line-strong);border-radius:8px;font-family:inherit;margin-top:6px">' +
       ' <button class="ghost" id="letterSave">ذخیره</button>');
@@ -367,7 +392,7 @@ App.ui = (function () {
       saveBtn.onclick = function () {
         var val = (document.getElementById("letterInput").value || "").trim();
         o.letterNo = val;
-        o.report[0] = val;
+        o.report[1] = val;
         if (o.orderNo) {
           if (val) letters[o.orderNo] = val; else delete letters[o.orderNo];
         }
@@ -479,6 +504,10 @@ App.ui = (function () {
     document.getElementById("repSearch").oninput = function (e) { state.q = e.target.value; state.page = 0; renderReport(); };
     document.getElementById("repYear").onchange = function (e) { state.year = e.target.value; state.page = 0; renderReport(); };
     document.getElementById("repStatus").onchange = function (e) { state.status = e.target.value; state.page = 0; renderReport(); };
+    document.getElementById("repApplicant").onchange = function (e) { state.applicant = e.target.value; state.page = 0; renderReport(); };
+    document.getElementById("repManager").onchange = function (e) { state.manager = e.target.value; state.page = 0; renderReport(); };
+    document.getElementById("repUnitHead").onchange = function (e) { state.unitHead = e.target.value; state.page = 0; renderReport(); };
+    document.getElementById("repDept").onchange = function (e) { state.dept = e.target.value; state.page = 0; renderReport(); };
     document.getElementById("repHideDrafts").onchange = function (e) { state.hideDrafts = e.target.checked; state.page = 0; renderReport(); };
     document.getElementById("repPageSize").onchange = function (e) { state.pageSize = +e.target.value; state.page = 0; renderReport(); };
     document.getElementById("repHideDrafts").checked = state.hideDrafts;
@@ -559,6 +588,7 @@ App.ui = (function () {
     renderReport: renderReport,
     renderQuality: renderQuality,
     renderUpload: renderUpload,
+    setSlot: setSlot,
     refreshFilters: refreshFilters,
     updateRunInfo: updateRunInfo,
     openDrawer: openDrawer,

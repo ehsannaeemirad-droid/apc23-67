@@ -156,5 +156,54 @@ App.read = (function () {
     return out;
   }
 
-  return { parseFiles: parseFiles, sheetToTable: sheetToTable, assemble: assemble, missingKeys: missingKeys };
+  /** Which form the tables of one file belong to: "f23", "f67", "mixed" or "unknown". */
+  function formKind(tables) {
+    var has23 = false, has67 = false;
+    (tables || []).forEach(function (t) {
+      var keys = t.keys || [];
+      if (App.schema.signatures.f23.some(function (s) { return keys.indexOf(s.sig) !== -1; })) has23 = true;
+      if (App.schema.signatures.f67.some(function (s) { return keys.indexOf(s.sig) !== -1; })) has67 = true;
+    });
+    if (has23 && has67) return "mixed";
+    if (has23) return "f23";
+    if (has67) return "f67";
+    return "unknown";
+  }
+
+  /** Read one chosen file (one upload button = one form). */
+  async function parseOne(file) {
+    var out = { tables: [], info: null, errors: [], warnings: [], kind: "unknown" };
+    if (!file) { out.errors.push("هیچ فایلی انتخاب نشد."); return out; }
+    if (!/\.(xlsx|xlsm|xls)$/i.test(file.name)) {
+      out.errors.push("فایل «" + file.name + "» اکسل نیست.");
+      return out;
+    }
+    var buf;
+    try { buf = await fileToBuffer(file); } catch (e) {
+      out.errors.push("خواندن فایل «" + file.name + "» ممکن نشد.");
+      return out;
+    }
+    var wb;
+    try {
+      wb = XLSX.read(buf, { type: "array", cellDates: false, cellText: false, dense: true });
+    } catch (e) {
+      out.errors.push("فایل «" + file.name + "» یک فایل اکسل سالم نیست.");
+      return out;
+    }
+    var info = { name: file.name, sheets: [] };
+    for (var s = 0; s < wb.SheetNames.length; s++) {
+      var name = wb.SheetNames[s];
+      var table;
+      try { table = sheetToTable(wb.Sheets[name]); } catch (e) { continue; }
+      table.name = name;
+      table.file = file.name;
+      info.sheets.push({ name: name, rows: table.rows.length, cols: table.keys.length });
+      out.tables.push(table);
+    }
+    out.info = info;
+    out.kind = formKind(out.tables);
+    return out;
+  }
+
+  return { parseFiles: parseFiles, parseOne: parseOne, formKind: formKind, sheetToTable: sheetToTable, assemble: assemble, missingKeys: missingKeys };
 })();

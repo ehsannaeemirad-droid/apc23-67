@@ -120,15 +120,19 @@ function labelRows(keys, rows) {
 const h23keys = ["FormNumber", "Serial", "FormStatus", "FormStatusReason", "CreateDate", "CreateDatePersian",
   "Creator", "Applicant", "AcceptanceDate", "PersianAcceptanceDate", "bargdarkhastavaliyeh", "bargdarkhastavaliyeh_22", "eslah",
   "jahatestefadeh", "tozihat2", "jahatestefadeh_27", "foriatkharid", "tarikh2niyaz", "shomarehparvandeh",
-  "manbakharid", "tarikhniyaz", "noetayeh", "shomareanbar", "noekharidd1d", "satehkharid", "mamorkharid1"];
+  "manbakharid", "tarikhniyaz", "noetayeh", "shomareanbar", "noekharidd1d", "satehkharid", "mamorkharid1",
+  "reisemoteghazi11", "namemodirrr", "reisvahed"];
 const h23rows = [
   ["1405/10", 10, "تایید نهایی", "تایید نهایی", "12/1/2026 9:00", "1405/09/10 09:00:00", "الف ب", "ب الف-کارشناس برق",
-    "1405/09/11", "1405/09/11 10:00:00", "TRUE", "FALSE", "", "شرح درخواست یک", "", "700A", "اضطراری", "1405/09/20",
-    23099999, "AD", "1405/09/20", "خرید", 33, "خرید داخلی", "جزیی یک داخلی", "کارشناس خرید یک"],
+    "1405/09/11", "1405/09/11 10:00:00", "TRUE", "FALSE", "", "پیرو نامه شماره 664123 اداره بازرسی", "", "700A", "اضطراری", "1405/09/20",
+    23099999, "AD", "1405/09/20", "خرید", 33, "خرید داخلی", "جزیی یک داخلی", "کارشناس خرید یک",
+    "اداره برق", "مدیر برق", "رئیس برق"],
   ["1405/11", 11, "پیش نویس", "", "12/1/2026 10:00", "1405/09/10 10:00:00", "الف ب", "ب الف-کارشناس برق",
-    "", "", "FALSE", "FALSE", "", "", "", "100", "", "", "", "AD", "", "", "", "", "", ""],
+    "", "", "FALSE", "FALSE", "", "", "", "100", "", "", "", "AD", "", "", "", "", "", "",
+    "اداره ابزار", "مدیر ابزار", "رئیس ابزار"],
   ["1405/12", 12, "در جریان", "کارشناس خرید", "12/2/2026 10:00", "1405/09/11 10:00:00", "الف ب", "ج د-کارشناس ابزار",
-    "", "", "FALSE", "FALSE", "", "", "", "300", "", "", 23088888, "AD", "", "خرید", 33, "", "", ""]
+    "", "", "FALSE", "FALSE", "", "", "جهت انجام پروژه آبفا به شماره نامه686433", "300", "", "", 23088888, "AD", "", "خرید", 33, "", "", "",
+    "اداره برق", "مدیر ابزار", "رئیس ابزار"]
 ];
 const h23 = sheet(h23keys, h23rows);
 
@@ -154,8 +158,8 @@ const h67 = labelRows(h67keys, [
     "ب الف", "21760", "برق"],
   ["1405/501", 501, "در جریان", "کارمند کالا", "9/21/2026 10:00", "1405/06/30 10:00:00", "الف ب", "ب الف-کارشناس برق",
     "", "", "", "", "", 33, 1, "", "AD", "", "1398/02/14 00:00", "", "", "", "", "برق"],
-  ["1405/502", 502, "تایید نهایی", "کارمند کالا", "9/22/2026 10:00", "1405/07/01 10:00:00", "الف ب", "ب الف-کارشناس برق",
-    "", "1405/07/01 10:00:00", "", "", "", 33, 1, "", "AD", "", "1405/07/01 00:00", "", "", "", "", "تهویه"]
+  ["1405/502", 502, "در جریان", "کارمند کالا", "9/22/2026 10:00", "1405/07/01 10:00:00", "الف ب", "ب الف-کارشناس برق",
+    "", "1405/07/01 10:00:00", "", "", "", 33, 1, 23088888, "AD", "", "1405/07/01 00:00", "", "", "", "", "تهویه"]
 ]);
 const i67keys = ["FormNumber", "quantity", "UNIT1", "MESC", "ITNO", "ITEMDESCRIPTION", "shomaredarkhast",
   "quantity_1", "UNIT2", "MESC_42", "ITNO_30"];
@@ -179,33 +183,45 @@ eq("synthetic orders", model.stats.orders, 3);
 eq("synthetic order lines", model.stats.orderLines, 3);
 eq("synthetic deliveries", model.stats.deliveries, 3);
 eq("synthetic delivery lines", model.stats.deliveryLines, 4);
-eq("exact links", model.linkStats.exact, 3);
+eq("exact links", model.linkStats.exact, 4);
 eq("draft 67 not counted as delivered", model.orderByNo["23099999"].lines[0].delivered, 5);
 eq("line 2 delivered from H group", model.orderByNo["23099999"].lines[1].delivered, 4);
 eq("line 2 state done", model.orderByNo["23099999"].lines[1].state, "DONE");
 eq("line 1 state partial", model.orderByNo["23099999"].lines[0].state, "PARTIAL");
 eq("line 1 remaining", model.orderByNo["23099999"].lines[0].remaining, 5);
-eq("order letter number", model.orderByNo["23099999"].report[3], "626263");
-eq("order number cell", model.orderByNo["23099999"].report[12], "AD-23099999");
-eq("report row width is 13", model.orderByNo["23099999"].report.length, 13);
-eq("report column 1 is the form number", model.orderByNo["23099999"].report[1], "1405/10");
-eq("report column 3 is the applicant name", model.orderByNo["23099999"].report[2], "ب الف");
-eq("report column 5 is the unit", model.orderByNo["23099999"].report[5], "700A");
-eq("report column 7 is the Jalali date", model.orderByNo["23099999"].report[7], "1405/09/10");
-eq("report column 9 lists the item units", model.orderByNo["23099999"].report[9], "متر , عدد");
-eq("report column 10 is the order description", model.orderByNo["23099999"].report[10], "کابل شبکه دبل جاکت , هارد 6 ترابایت");
-eq("report column 11 is the 67 form number", model.orderByNo["23099999"].report[11], "1405/500");
-eq("report column 0 is the row number", model.orderByNo["23099999"].report[0], "3");
-ok("a missing value stays blank, not a dash", model.orderByNo["23088888"].report.every((v) => String(v).indexOf("—") === -1), JSON.stringify(model.orderByNo["23088888"].report));
-eq("an order with no 67 has an empty 67M column", model.orderByNo["23088888"].report[11], "");
-eq("an order with no letter has an empty letter column", model.orderByNo["23088888"].report[3], "");
+eq("report headers are the 10 requested columns in order", App.i18n.reportHeaders, ["شماره فرم 23", "شماره نامه", "تاريخ صدور", "واحد", "پروژه / واحد", "شرح", "وضعيت", "شماره سفارش", "شماره فرم 67", "وضعیت فرم 67 مربوطه"]);
+eq("report row width is 10", model.orderByNo["23099999"].report.length, 10);
+eq("column 0 is the Form 23 number", model.orderByNo["23099999"].report[0], "1405/10");
+eq("column 1 keeps the letter typed by the user over the file text", model.orderByNo["23099999"].report[1], "626263");
+eq("the letter in jahatestefadeh (R) is read", model.orderByNo["23099999"].letterAuto, "664123");
+eq("the letter in tozihat2 (S) is read when R has none", model.orderByNo["23088888"].report[1], "686433");
+eq("column 2 is the Jalali issue date", model.orderByNo["23099999"].report[2], "1405/09/10");
+eq("column 3 is jahatestefadeh_27", model.orderByNo["23099999"].report[3], "700A");
+eq("column 4 is jahatestefadeh", model.orderByNo["23099999"].report[4], "پیرو نامه شماره 664123 اداره بازرسی");
+eq("column 5 joins koamaliati and sharhkala of every item", model.orderByNo["23099999"].report[5], "1) کابل شبکه دبل جاکت , 2) هارد 6 ترابایت");
+eq("column 6 is FormStatus of Form 23", model.orderByNo["23099999"].report[6], "تایید نهایی");
+eq("column 7 is shomarehsefaresh of the related 67", model.orderByNo["23099999"].report[7], "23099999");
+eq("column 8 lists both related 67 forms (line link + header link)", model.orderByNo["23099999"].report[8], "1405/500 , 1405/501");
+eq("column 9 lists both 67 statuses in the same order", model.orderByNo["23099999"].report[9], "تایید نهایی , در جریان");
+eq("a 67 header match on shomarehsefaresh links its form", model.orderByNo["23088888"].report[8], "1405/502");
+eq("that 67 supplies its status", model.orderByNo["23088888"].report[9], "در جریان");
+eq("that 67 supplies its order number", model.orderByNo["23088888"].report[7], "23088888");
+const no67 = model.reportSorted.filter((o) => o.formNumber === "1405/11")[0];
+eq("an order with no Form 67 has empty 67 columns", [no67.report[7], no67.report[8], no67.report[9]], ["", "", ""]);
+eq("an order with no letter in the text has an empty letter column", no67.report[1], "");
+eq("an empty jahatestefadeh stays empty (no fallback to tozihat2)", no67.report[4], "");
+ok("a missing value stays blank, not a dash", model.reportSorted.every((o) => o.report.every((v) => String(v).indexOf("—") === -1)), JSON.stringify(no67.report));
+eq("filter list: متقاضی/نام (Applicant)", model.filterValues.applicant, ["ب الف-کارشناس برق", "ج د-کارشناس ابزار"]);
+eq("filter list: نام مدیر متقاضی (namemodirrr)", model.filterValues.manager, ["مدیر ابزار", "مدیر برق"]);
+eq("filter list: رئیس واحد (reisvahed)", model.filterValues.unitHead, ["رئیس ابزار", "رئیس برق"]);
+eq("filter list: متقاضی/اداره (reisemoteghazi11)", model.filterValues.dept, ["اداره ابزار", "اداره برق"]);
 eq("qty23 text uses dominant unit", model.orderByNo["23099999"].qty23.text, "10");
 eq("qty67 text uses dominant unit", model.orderByNo["23099999"].qty67.text, "5");
 ok("mixed units flagged", model.orderByNo["23099999"].qty23.mixed === true);
 ok("qty title lists both units", model.orderByNo["23099999"].qty23.title.indexOf("عدد") !== -1);
-eq("unlinked delivery lines", model.linkStats.unlinked, 1);
+eq("unlinked delivery lines", model.linkStats.unlinked, 0);
 eq("report sorted has 3 rows", model.reportSorted.length, 3);
-eq("row numbers", model.reportSorted.map((o) => o.report[0]), ["1", "2", "3"]);
+eq("report sorted newest first", model.reportSorted.map((o) => o.report[0]), ["1405/12", "1405/11", "1405/10"]);
 eq("purchase type from 67 not final", model.deliveryByForm["1405/501"].statusKind, "inprogress");
 eq("placeholder date dropped", model.deliveryByForm["1405/501"].applyDate, null);
 ok("pseudo MESC detected on 1405/10 line 2", model.orderByNo["23099999"].lines[1].mescIsPseudo === false);
@@ -220,6 +236,8 @@ section("Search text");
   ok("search finds a MESC code of a line", App.model.searchText(o).indexOf("15208029999") !== -1, App.model.searchText(o).slice(0, 60));
   ok("search finds the letter number", App.model.searchText(o).indexOf("626263") !== -1);
   ok("search finds the order number", App.model.searchText(o).indexOf("23099999") !== -1);
+  ok("search finds a related 67 form", App.model.searchText(o).indexOf("1405/501") !== -1);
+  ok("search finds the applicant filter fields", App.model.searchText(o).indexOf(App.util.normalizeFa("مدیر برق")) !== -1);
   const before = o.letterNo;
   o.letterNo = "999111";
   ok("search picks up a new letter number", App.model.searchText(o).indexOf("999111") !== -1);
@@ -232,27 +250,31 @@ section("شماره نامه: survives a rebuild and is exported");
 {
   const saved = { 23099999: "626263" };
   const rebuilt = App.model.build(parsed, { letters: saved });
-  eq("letter kept after a new build (new upload)", rebuilt.orderByNo["23099999"].report[3], "626263");
+  eq("letter kept after a new build (new upload)", rebuilt.orderByNo["23099999"].report[1], "626263");
+  eq("an order without a typed letter still gets the file letter", rebuilt.orderByNo["23088888"].report[1], "686433");
 
   /* the user types a new number, then the same files are uploaded again */
   saved[23099999] = "777888";
   const again = App.model.build(parsed, { letters: saved });
-  eq("new letter kept after the next upload", again.orderByNo["23099999"].report[3], "777888");
+  eq("new letter kept after the next upload", again.orderByNo["23099999"].report[1], "777888");
 
   const wb = App.exportxlsx.build(again);
   const buf = XLSX.write(wb, Object.assign({ type: "buffer" }, App.exportxlsx.writeOptions()));
   const back = XLSX.read(buf, { type: "buffer", cellDates: true });
   const ws = back.Sheets["سفارشات"];
   const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true });
-  eq("export header row is the 13 headers", aoa[0], App.i18n.reportHeaders);
-  eq("exported header count", aoa[0].length, 13);
-  const row = aoa.slice(1).filter((r) => String(r[12] || "") === "AD-23099999")[0] || [];
-  eq("exported row has 13 cells", row.length, 13);
-  eq("exported شماره نامه is the typed number", row[3], "777888");
-  ok("exported رديف is a number", typeof row[0] === "number", typeof row[0]);
-  const addr = XLSX.utils.encode_cell({ r: aoa.indexOf(row), c: 3 });
+  eq("export header row is the 10 headers", aoa[0], App.i18n.reportHeaders);
+  eq("exported header count", aoa[0].length, 10);
+  const row = aoa.slice(1).filter((r) => String(r[0] || "") === "1405/10")[0] || [];
+  eq("exported row has 10 cells", row.length, 10);
+  eq("exported شماره نامه is the typed number", row[1], "777888");
+  eq("exported 67 order number is text from shomarehsefaresh", row[7], "23099999");
+  eq("exported 67 form and status are present", [row[8], row[9]], ["1405/500 , 1405/501", "تایید نهایی , در جریان"]);
+  const addr = XLSX.utils.encode_cell({ r: aoa.indexOf(row), c: 1 });
   const cell = ws[addr];
   ok("exported شماره نامه is a text cell", !!cell && cell.t === "s", cell && cell.t);
+  const blankRow = aoa.slice(1).filter((r) => String(r[0] || "") === "1405/11")[0] || [];
+  ok("an empty value is exported as an empty cell", !blankRow[1] && !blankRow[4], JSON.stringify(blankRow));
 }
 
 /* unit mismatch */
@@ -296,8 +318,13 @@ if (process.argv.indexOf("--real") !== -1) {
     ok("real: deliveries > 3300", m.stats.deliveries > 3300, m.stats.deliveries);
     ok("real: exact links > 1800", m.linkStats.exact > 1800, m.linkStats.exact);
     ok("real: report rows == orders", m.reportSorted.length === m.stats.orders);
-    ok("real: every report row has 13 cells", m.reportSorted.every((o) => o.report.length === 13));
+    ok("real: every report row has 10 cells", m.reportSorted.every((o) => o.report.length === 10));
     ok("real: no NaN in report", m.reportSorted.every((o) => o.report.every((v) => String(v).indexOf("NaN") === -1)));
+    const withLetter = m.reportSorted.filter((o) => o.report[1]).length;
+    const with67 = m.reportSorted.filter((o) => o.report[8]).length;
+    ok("real: letter numbers read from the text (R then S)", withLetter > 150, withLetter);
+    ok("real: orders linked to a related 67 form", with67 > 700, with67);
+    ok("real: every report cell is text or blank, no dash", m.reportSorted.every((o) => o.report.every((v) => typeof v === "string" && v.indexOf("—") === -1)));
     ok("real: MESC map not empty", Object.keys(m.mescMap).length > 1000, Object.keys(m.mescMap).length);
     ok("real: units known", m.deliveryUnits.length > 5, m.deliveryUnits.length);
     console.log("       orders=" + m.stats.orders + " lines=" + m.stats.orderLines +
@@ -305,7 +332,10 @@ if (process.argv.indexOf("--real") !== -1) {
       m.linkStats.exact + "/" + m.linkStats.mesc + "/" + m.linkStats.desc +
       " unlinked=" + m.linkStats.unlinked + " notIn23=" + m.linkStats.orderNotFound +
       " mescCodes=" + Object.keys(m.mescMap).length + " issues=" + Object.keys(m.issues).length);
-    eq("real: first report row numbered 1", m.reportSorted[0].report[0], "1");
+    console.log("       report rows with letter=" + withLetter + " with related 67=" + with67 +
+      " filter values (applicant/manager/unitHead/dept)=" +
+      m.filterValues.applicant.length + "/" + m.filterValues.manager.length + "/" +
+      m.filterValues.unitHead.length + "/" + m.filterValues.dept.length);
   }
 }
 

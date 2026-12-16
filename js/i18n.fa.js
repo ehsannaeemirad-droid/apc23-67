@@ -5,22 +5,28 @@ App.i18n = {
   appTitle: "سفارشات و وضعیت اقلام",
   forms: { f23: "فرم ۲۳", f67: "فرم ۶۷" },
 
-  /* The 13 report headers, in the order the user asked for (Arabic ي in تاريخ, وضعيت and رديف kept). */
+  /* The 10 report headers of سفارشات, in the order the user gave.
+     Arabic ي in تاريخ and وضعيت kept; Persian ی in وضعیت فرم 67 مربوطه kept. */
   reportHeaders: [
-    "رديف",
-    "شماره فرم",
-    "متقاضی/نام",
+    "شماره فرم 23",
     "شماره نامه",
-    "پروژه / واحد",
-    "واحد",
-    "متقاضی/اداره",
     "تاريخ صدور",
-    "وضعيت",
-    "واحد کالا",
+    "واحد",
+    "پروژه / واحد",
     "شرح",
-    "شماره 67M",
-    "شماره سفارش"
+    "وضعيت",
+    "شماره سفارش",
+    "شماره فرم 67",
+    "وضعیت فرم 67 مربوطه"
   ],
+
+  /* labels of the 4 applicant filters */
+  filterLabels: {
+    applicant: "متقاضی/نام",
+    manager: "نام مدیر متقاضی",
+    unitHead: "رئیس واحد",
+    dept: "متقاضی/اداره"
+  },
 
   /* extra columns, only on screen or when the user ticks «ستون‌های تحلیلی» */
   analysisHeaders: [

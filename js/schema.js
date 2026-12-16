@@ -22,7 +22,7 @@ App.schema = {
       "Creator", "Applicant", "AcceptanceDate", "PersianAcceptanceDate", "bargdarkhastavaliyeh_22",
       "eslah", "jahatestefadeh", "tozihat2", "jahatestefadeh_27", "foriatkharid", "tarikh2niyaz",
       "shomarehparvandeh", "manbakharid", "tarikhniyaz", "noetayeh", "shomareanbar", "noekharidd1d",
-      "satehkharid", "mamorkharid1"],
+      "satehkharid", "mamorkharid1", "reisemoteghazi11", "namemodirrr", "reisvahed"],
     "f23.items": ["FormNumber", "koamaliati", "sharhkala", "meghdar", "vahedkala", "shomaretabaghehbandi"],
     "f23.serial": ["FormNumber", "shoreserial1", "shomaremarkaz", "tedadaghlam"],
     "f23.purchase": ["FormNumber", "shomareresid_90", "ravalkharid", "nameforoshandeh"],

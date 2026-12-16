@@ -1,4 +1,4 @@
-/* Build the downloadable workbook: the fixed 17-column «سفارشات» sheet plus detail sheets.
+/* Build the downloadable workbook: the fixed 10-column «سفارشات» sheet plus detail sheets.
  * Cell types matter: day columns that have a Gregorian date are real date cells with
  * a date number format, quantity columns are numbers with a thousands format, and
  * every sheet opens right-to-left. Jalali dates stay text on purpose: Excel has no
@@ -55,13 +55,10 @@ App.exportxlsx = (function () {
     opts = opts || {};
     var rows = opts.rows || model.reportSorted;
 
-    /* ---- orders: the fixed 13 columns; blank values stay blank cells ---- */
+    /* ---- orders: the fixed 10 columns; blank values stay blank cells ---- */
     var aoa = [App.i18n.reportHeaders.slice()];
     for (var i = 0; i < rows.length; i++) {
-      var o = rows[i];
-      var line = o.report.map(blank);
-      line[0] = i + 1; /* رديف is a real number */
-      aoa.push(line);
+      aoa.push(rows[i].report.map(blank));
     }
 
     var wb = XLSX.utils.book_new();
@@ -69,8 +66,8 @@ App.exportxlsx = (function () {
     wb.Workbook = { Views: [{ RTL: true }] };
 
     appendSheet(wb, "سفارشات", aoa,
-      [6, 12, 18, 14, 40, 10, 22, 12, 14, 12, 46, 16, 16],
-      { num: [0], date: [] });
+      [14, 14, 12, 16, 40, 60, 14, 16, 14, 18],
+      { num: [], date: [] });
 
     /* ---- order lines ---- */
     var bl = [["شماره فرم", "شماره سفارش", "سطر", "شرح کالا", "مقدار سفارش", "واحد", "MESC",

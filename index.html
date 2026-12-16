@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>سفارشات و وضعیت اقلام — فرم ۲۳ و فرم ۶۷</title>
-<link rel="stylesheet" href="css/app.css?v=9">
+<link rel="stylesheet" href="css/app.css?v=10">
 </head>
 <body>
 
@@ -31,15 +31,39 @@
 
   <!-- ================= upload ================= -->
   <section id="view-upload" class="view active">
-    <div class="dropwrap">
-      <div id="drop" class="drop" tabindex="0" role="button" aria-label="انتخاب یا رها کردن فایل‌های اکسل">
-        <div class="dropicon">⤓</div>
-        <p class="droptitle">فایل‌های اکسل فرم ۲۳ و فرم ۶۷ را اینجا رها کنید</p>
-        <p class="muted">یا کلیک کنید و هر دو فایل را با هم انتخاب کنید. ترتیب فرقی ندارد.</p>
-        <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsm" multiple hidden>
+    <div class="upgrid">
+      <div id="upcard23" class="upcard">
+        <div class="uphead">
+          <span class="upbadge">۲۳</span>
+          <div>
+            <h2>فایل فرم ۲۳</h2>
+            <p class="muted small">خروجی اکسل فرم ۲۳ (شیت بارگذاری خرید مستقیم و Datagrid1)</p>
+          </div>
+        </div>
+        <div class="uprow">
+          <button type="button" class="primary" id="btnPick23">انتخاب فایل فرم ۲۳</button>
+          <input type="file" id="fileInput23" accept=".xlsx,.xls,.xlsm" hidden>
+          <span class="upname" id="fileName23">فایلی انتخاب نشده است</span>
+        </div>
+        <div class="upstatus muted small" id="upStatus23">در انتظار انتخاب فایل</div>
       </div>
-      <div class="checklist" id="checklist"></div>
+      <div id="upcard67" class="upcard">
+        <div class="uphead">
+          <span class="upbadge">۶۷</span>
+          <div>
+            <h2>فایل فرم ۶۷</h2>
+            <p class="muted small">خروجی اکسل فرم ۶۷ (شیت حواله ۶۷ و Datagrid1)</p>
+          </div>
+        </div>
+        <div class="uprow">
+          <button type="button" class="primary" id="btnPick67">انتخاب فایل فرم ۶۷</button>
+          <input type="file" id="fileInput67" accept=".xlsx,.xls,.xlsm" hidden>
+          <span class="upname" id="fileName67">فایلی انتخاب نشده است</span>
+        </div>
+        <div class="upstatus muted small" id="upStatus67">در انتظار انتخاب فایل</div>
+      </div>
     </div>
+    <div class="checklist" id="checklist"></div>
     <div class="cards" id="uploadCards"></div>
     <div class="privacy">
       <strong>حریم خصوصی:</strong> فایل‌ها فقط در مرورگر همین دستگاه خوانده می‌شوند. هیچ داده‌ای به اینترنت فرستاده نمی‌شود.
@@ -49,8 +73,8 @@
       <h3>چطور کار می‌کند</h3>
       <ol>
         <li>خروجی اکسل فرم ۲۳ و فرم ۶۷ را از سامانه بگیرید.</li>
-        <li>هر دو فایل را در کادر بالا رها کنید. نوع هر فایل از سرستون‌ها شناسایی می‌شود، نه از نام فایل.</li>
-        <li>گزارش «سفارشات» با همین فایل‌ها ساخته می‌شود؛ بارگذاری بعدی گزارش را به‌روز می‌کند.</li>
+        <li>فایل فرم ۲۳ را با دکمه «انتخاب فایل فرم ۲۳» و فایل فرم ۶۷ را با دکمه «انتخاب فایل فرم ۶۷» بارگذاری کنید. نام فایل‌ها مهم نیست؛ شیت‌ها از سرستون‌ها شناخته می‌شوند.</li>
+        <li>گزارش «سفارشات» با همین فایل‌ها ساخته می‌شود؛ هر بارگذاری تازه (یکی از دو فایل یا هر دو) گزارش را دوباره می‌سازد.</li>
       </ol>
     </div>
   </section>
@@ -58,9 +82,13 @@
   <!-- ================= report ================= -->
   <section id="view-report" class="view">
     <div class="toolbar">
-      <input type="search" id="repSearch" placeholder="جست‌وجو در همه ستون‌ها: شرح، شماره سفارش، MESC، متقاضی…" autocomplete="off">
+      <input type="search" id="repSearch" placeholder="جست‌وجو در همه ستون‌ها: شرح، شماره نامه، شماره سفارش، فرم ۶۷، متقاضی…" autocomplete="off">
       <select id="repYear" title="سال شمسی"></select>
       <select id="repStatus" title="وضعیت"></select>
+      <select id="repApplicant" title="متقاضی/نام"></select>
+      <select id="repManager" title="نام مدیر متقاضی"></select>
+      <select id="repUnitHead" title="رئیس واحد"></select>
+      <select id="repDept" title="متقاضی/اداره"></select>
       <label class="chk"><input type="checkbox" id="repHideDrafts"> بدون پیش‌نویس</label>
       <select id="repPageSize" title="تعداد سطر در صفحه">
         <option value="50">۵۰ سطر</option>
@@ -163,17 +191,17 @@
 </div>
 
 <script src="vendor/xlsx.full.min.js"></script>
-<script src="js/i18n.fa.js?v=9"></script>
-<script src="js/util.js?v=9"></script>
-<script src="js/jalali.js?v=9"></script>
-<script src="js/dates.js?v=9"></script>
-<script src="js/schema.js?v=9"></script>
-<script src="js/read.js?v=9"></script>
-<script src="js/model.js?v=9"></script>
-<script src="js/store.js?v=9"></script>
-<script src="js/exportxlsx.js?v=9"></script>
-<script src="js/ui.js?v=9"></script>
-<script src="js/dashboard.js?v=9"></script>
-<script src="js/main.js?v=9"></script>
+<script src="js/i18n.fa.js?v=10"></script>
+<script src="js/util.js?v=10"></script>
+<script src="js/jalali.js?v=10"></script>
+<script src="js/dates.js?v=10"></script>
+<script src="js/schema.js?v=10"></script>
+<script src="js/read.js?v=10"></script>
+<script src="js/model.js?v=10"></script>
+<script src="js/store.js?v=10"></script>
+<script src="js/exportxlsx.js?v=10"></script>
+<script src="js/ui.js?v=10"></script>
+<script src="js/dashboard.js?v=10"></script>
+<script src="js/main.js?v=10"></script>
 </body>
 </html>

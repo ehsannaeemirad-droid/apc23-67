@@ -54,6 +54,18 @@ App.model = (function () {
     return { name: s, title: "" };
   }
 
+  /* "به شماره نامه686433" -> "686433". The word نامه must stand alone
+   * (not the end of برنامه) and the number must follow within 25 characters. */
+  var LETTER_RE = /(?:^|[^\u0600-\u06FF\u200c])نامه[^\d\n]{0,25}?(\d{5,8})/;
+  function extractLetter(text) {
+    var s = U.asciiDigits(U.cellText(text));
+    var m = LETTER_RE.exec(s);
+    return m ? m[1] : "";
+  }
+  function letterFromRow(r) {
+    return extractLetter(r.jahatestefadeh) || extractLetter(r.tozihat2);
+  }
+
   function isService(desc) {
     var n = U.normalizeFa(desc);
     for (var i = 0; i < S.serviceKeywords.length; i++) {
@@ -98,7 +110,9 @@ App.model = (function () {
     }
     return U.normalizeFa([
       o.formNumber, o.orderNo, o.letterNo, o.unit, o.applicantName, o.applicantTitle,
-      o.purpose, o.status, o.statusReason, o.buyer, o.purchaseLevel, o.vendor,
+      o.applicantRaw, o.applicantDept, o.managerName, o.unitHead,
+      o.purpose, o.notes, o.status, o.statusReason, o.buyer, o.purchaseLevel, o.vendor,
+      (o.itemDescs || []).join(" "), (o.relForms || []).join(" "), (o.relStatuses || []).join(" "),
       (o.deliverNumbers || []).join(" "), (o.lineDescs || []).join(" "),
       (o.deliverDescs || []).join(" "), mescs.join(" ")
     ].join(" "));
@@ -174,7 +188,13 @@ App.model = (function () {
           acceptDate: acceptDate,
           needDate: needDate,
           unit: U.cellText(r.jahatestefadeh_27),
-          purpose: U.cellText(r.jahatestefadeh) || U.cellText(r.tozihat2),
+          purpose: U.cellText(r.jahatestefadeh),
+          notes: U.cellText(r.tozihat2),
+          applicantRaw: U.cellText(r.Applicant),
+          applicantDept: U.cellText(r.reisemoteghazi11),
+          managerName: U.cellText(r.namemodirrr),
+          unitHead: U.cellText(r.reisvahed),
+          itemDescs: [],
           orderNo: orderNo,
           source: source,
           purchaseType: purchaseType,
@@ -186,7 +206,8 @@ App.model = (function () {
           deliveredWith67: [],
           vendor: "",
           continuePurchase: "",
-          letterNo: orderNo && letters[orderNo] ? letters[orderNo] : "",
+          letterAuto: letterFromRow(r),
+          letterNo: orderNo && letters[orderNo] ? letters[orderNo] : letterFromRow(r),
           isCorrection: U.normalizeFa(r.bargdarkhastavaliyeh_22) === "true"
         };
         orders.push(order);
@@ -219,6 +240,9 @@ App.model = (function () {
           continue;
         }
         var desc = U.cellText(lr.sharhkala).replace(/\s+\n/g, "\n");
+        var itemCode = U.cellText(lr.koamaliati);
+        /* شرح: column B (koamaliati) and column C (sharhkala) of every item row */
+        if (itemCode || desc) order.itemDescs.push(itemCode && desc ? itemCode + ") " + desc : (desc || itemCode));
         var qty = U.parseNum(lr.meghdar);
         if (!desc && (qty === null || qty === 0)) {
           addIssue(issues, "EMPTY_ITEM_ROW", "info", "سطر بدون شرح و مقدار حذف شد", fn);
@@ -315,6 +339,7 @@ App.model = (function () {
           personnel: U.cellText(dr.shomarepersoneli),
           unit: U.cellText(dr.namevahed),
           headerOrderNo: orderNoOf(dr.shomarehsefaresh),
+          orderNoRaw: U.cellText(dr.shomarehsefaresh),
           source: U.cellText(dr.noekharid) || "AD",
           tempReceipt: U.cellText(dr.shomaremovaghat),
           warehouse: U.cellText(dr.shomarehanbar),
@@ -460,6 +485,24 @@ App.model = (function () {
       }
     }
 
+    /* ---------------- which Form 23 order each 67 form belongs to ---------------- */
+    /* Lines are the main evidence (their shomaredarkhast points to the order);
+       a 67 header with no linked line falls back to its own shomarehsefaresh. */
+    var dvByOrder = {};
+    deliveries.forEach(function (d) {
+      var found = [];
+      for (var ii = 0; ii < d.lines.length; ii++) {
+        var on = d.lines[ii].orderNo;
+        if (on && orderByNo[on] && found.indexOf(on) === -1) found.push(on);
+      }
+      if (!found.length && d.headerOrderNo && orderByNo[d.headerOrderNo]) found.push(d.headerOrderNo);
+      d.orderNos = found;
+      found.forEach(function (n) {
+        if (!dvByOrder[n]) dvByOrder[n] = [];
+        dvByOrder[n].push(d);
+      });
+    });
+
     /* ---------------- quantities per order line ---------------- */
     for (var g = 0; g < orderLines.length; g++) {
       var ol = orderLines[g];
@@ -563,43 +606,45 @@ App.model = (function () {
       od.firstDelivery = firstDeliver;
       od.leadTimeDays = (firstDeliver && od.acceptDate) ? D.diffDays(firstDeliver.jdn, od.acceptDate.jdn) : null;
 
-      /* the 13 report columns: (رديف, شماره فرم, متقاضی/نام, شماره نامه, پروژه / واحد,
-       * واحد, متقاضی/اداره, تاريخ صدور, وضعيت, واحد کالا, شرح, شماره 67M, شماره سفارش).
+      /* the 10 report columns of سفارشات, with their sources:
+       * شماره فرم 23 (FormNumber 23), شماره نامه (letter text in jahatestefadeh / tozihat2),
+       * تاريخ صدور (CreateDatePersian), واحد (jahatestefadeh_27), پروژه / واحد (jahatestefadeh),
+       * شرح (Datagrid1: koamaliati + sharhkala of every item row), وضعيت (FormStatus 23),
+       * شماره سفارش (shomarehsefaresh of the related 67), شماره فرم 67 (FormNumber 67),
+       * وضعیت فرم 67 مربوطه (FormStatus 67).
        * A value with no source stays "" on purpose. */
-      var itemUnits = [];
-      od.lines.forEach(function (lu) {
-        var un = normUnit(lu.unit);
-        if (un && itemUnits.indexOf(un) === -1) itemUnits.push(un);
+      var rel = (od.orderNo && dvByOrder[od.orderNo]) || [];
+      var relOrders = [];
+      rel.forEach(function (d) {
+        if (d.orderNoRaw && relOrders.indexOf(d.orderNoRaw) === -1) relOrders.push(d.orderNoRaw);
       });
+      od.related67 = rel;
+      od.relForms = rel.map(function (d) { return d.formNumber; });
+      od.relStatuses = rel.map(function (d) { return d.status; });
+      od.relOrderVals = relOrders;
       od.report = [
-        "",                                                    /* 0 رديف: filled after sorting */
-        od.formNumber,                                          /* 1 شماره فرم */
-        od.applicantName,                                       /* 2 متقاضی/نام */
-        od.letterNo || "",                                      /* 3 شماره نامه */
-        U.truncate(od.purpose, 140),                            /* 4 پروژه / واحد */
-        od.unit,                                                /* 5 واحد */
-        od.applicantTitle,                                      /* 6 متقاضی/اداره */
-        od.createDate ? D.jalaliStr(od.createDate) : "",       /* 7 تاريخ صدور */
-        od.status,                                              /* 8 وضعيت */
-        itemUnits.join(" , "),                                  /* 9 واحد کالا */
-        U.truncate(od.lineDescs.join(" , "), 180),              /* 10 شرح */
-        od.deliverNumbers.join(" , "),                          /* 11 شماره 67M */
-        od.orderNo ? od.source + "-" + od.orderNo : ""          /* 12 شماره سفارش */
+        od.formNumber,                                         /* 0 شماره فرم 23 */
+        od.letterNo || "",                                     /* 1 شماره نامه */
+        od.createDate ? D.jalaliStr(od.createDate) : "",       /* 2 تاريخ صدور */
+        od.unit,                                               /* 3 واحد */
+        od.purpose,                                            /* 4 پروژه / واحد */
+        od.itemDescs.join(" , "),                              /* 5 شرح */
+        od.status,                                             /* 6 وضعيت */
+        relOrders.join(" , "),                                 /* 7 شماره سفارش */
+        od.relForms.join(" , "),                               /* 8 شماره فرم 67 */
+        od.relStatuses.join(" , ")                             /* 9 وضعیت فرم 67 مربوطه */
       ];
       od.reportMeta = [
-        {},
         { title: "شماره فرم ۲۳" },
-        { title: "نام متقاضی" },
-        { title: "شماره نامه دستی" },
-        { title: "شرح درخواست" },
-        { title: "جهت استفاده واحد" },
-        { title: "اداره/سمت متقاضی" },
-        { title: "تاریخ ایجاد (شمسی)" },
-        { title: "وضعیت — دلیل: " + (od.statusReason || "—") },
-        { title: "واحد اقلام سفارش" },
-        { title: "شرح اقلام سفارش" },
-        { title: "فرم‌های ۶۷ وابسته" },
-        { title: "شماره سفارش" }
+        { title: "شماره نامه (از متن jahatestefadeh یا tozihat2)" },
+        { title: "تاریخ صدور (شمسی)" },
+        { title: "واحد (jahatestefadeh_27)" },
+        { title: "پروژه / واحد (jahatestefadeh)" },
+        { title: "شرح اقلام (Datagrid1: کد عملیاتی و شرح کالا)" },
+        { title: "وضعیت فرم ۲۳" + (od.statusReason ? " — دلیل: " + od.statusReason : "") },
+        { title: "شماره سفارش (shomarehsefaresh فرم ۶۷)" },
+        { title: "شماره فرم ۶۷ مربوط" },
+        { title: "وضعیت فرم ۶۷ مربوط" }
       ];
       od.analysis = [
         String(od.serial || ""),
@@ -738,6 +783,14 @@ App.model = (function () {
       .filter(Boolean)).sort();
     var statuses = U.uniq(orders.map(function (o) { return o.status; }).filter(Boolean)).sort();
 
+    /* filter lists for the 4 applicant fields of Form 23 */
+    var filterValues = {
+      applicant: U.uniq(orders.map(function (o) { return o.applicantRaw; })).sort(),
+      manager: U.uniq(orders.map(function (o) { return o.managerName; })).sort(),
+      unitHead: U.uniq(orders.map(function (o) { return o.unitHead; })).sort(),
+      dept: U.uniq(orders.map(function (o) { return o.applicantDept; })).sort()
+    };
+
     /* monthly deliveries (count of final forms) */
     var monthly = {};
     for (var d7 = 0; d7 < deliveries.length; d7++) {
@@ -781,6 +834,7 @@ App.model = (function () {
       kpis: kpis,
       years: years,
       statuses: statuses,
+      filterValues: filterValues,
       deliveryUnits: deliveryUnits,
       monthly: monthly,
       unitTotals: unitTotals,
@@ -793,8 +847,6 @@ App.model = (function () {
       if (a3.serial !== b3.serial) return b3.serial - a3.serial;
       return a3.formNumber < b3.formNumber ? 1 : -1;
     });
-    result.reportSorted.forEach(function (o4, idx) { o4.report[0] = String(idx + 1); });
-
     return result;
   }
 

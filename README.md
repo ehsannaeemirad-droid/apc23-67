@@ -13,23 +13,46 @@ onto one page. The browser reads them locally and shows a Persian (RTL) report a
 
 | Page | Content |
 |---|---|
-| **بارگذاری** | Drop zone, sheet detection per form, row counts, KPI cards |
-| **سفارشات** | The fixed 13-column order report: search, year/status filter, row detail, `.xlsx` export |
+| **بارگذاری** | Two upload buttons (one for Form 23, one for Form 67), sheet detection per form, row counts |
+| **سفارشات** | The fixed 10-column order report: search, 4 applicant filters, year/status filter, row detail, `.xlsx` export |
 | **سلامت داده** | Every data-quality code with counts and examples, linking statistics |
 
-The 13 report columns, in order: `رديف`, `شماره فرم`, `متقاضی/نام`, `شماره نامه`, `پروژه / واحد`,
-`واحد`, `متقاضی/اداره`, `تاريخ صدور`, `وضعيت`, `واحد کالا`, `شرح`, `شماره 67M`, `شماره سفارش`.
-The Arabic `ي` in `تاريخ`, `وضعيت`, `رديف` is kept. A value with no source stays blank.
+The 10 report columns of `سفارشات`, in order and with their source:
+
+| # | Column | Source |
+|---|---|---|
+| 1 | `شماره فرم 23` | Form 23 first sheet, `FormNumber` |
+| 2 | `شماره نامه` | number after «نامه» in `jahatestefadeh` (R), else in `tozihat2` (S); blank if none |
+| 3 | `تاريخ صدور` | Form 23 first sheet, `CreateDatePersian` (Jalali) |
+| 4 | `واحد` | Form 23 first sheet, `jahatestefadeh_27` |
+| 5 | `پروژه / واحد` | Form 23 first sheet, `jahatestefadeh` (R) |
+| 6 | `شرح` | Form 23 second sheet (Datagrid1), columns B (`koamaliati`) and C (`sharhkala`) of every item row of that form, joined with ` , ` |
+| 7 | `وضعيت` | Form 23 first sheet, `FormStatus` |
+| 8 | `شماره سفارش` | related Form 67 header, `shomarehsefaresh` |
+| 9 | `شماره فرم 67` | related Form 67 header, `FormNumber` |
+| 10 | `وضعیت فرم 67 مربوطه` | related Form 67 header, `FormStatus` |
+
+A Form 67 form belongs to a Form 23 order when its item lines point to the order
+(`shomaredarkhast` → `shomarehparvandeh`), or, when no line links, when its header
+`shomarehsefaresh` equals that order number. If several 67 forms belong to one order,
+their numbers and statuses are joined with ` , ` in the same order. A value with no
+source stays blank (never a dash).
+
+The 4 filter drop-downs use Form 23 first-sheet fields: `متقاضی/نام` (`Applicant`),
+`نام مدیر متقاضی` (`namemodirrr`), `رئیس واحد` (`reisvahed`), `متقاضی/اداره` (`reisemoteghazi11`).
 
 The dashboard code is still in the project (`js/dashboard.js`, `js/model.js` measures, MESC rollup),
-but its tab is hidden for now. Upload shows the 13-column table only.
+but its tab is hidden for now.
 
 ## Use
 
 1. Get the Excel export of Form 23 (4 sheets) and Form 67 (2 sheets).
 2. Open the app (GitHub Pages URL, or `index.html` on this computer).
-3. Drop both files. Order does not matter, and one merged workbook also works.
-4. The report appears. **Upload again next week and the report is rebuilt from the new files.**
+3. Use the button **انتخاب فایل فرم ۲۳** for the Form 23 file and **انتخاب فایل فرم ۶۷** for the Form 67 file.
+   File names do not matter; the sheets are found by their header keys. A file put in the wrong card is
+   refused with a clear message.
+4. When both files are loaded the report appears. **Upload again next week (one file or both) and the
+   report is rebuilt from the new files.**
 5. `دانلود سفارشات.xlsx` on the **سفارشات** tab builds the workbook in the browser and saves it.
 
 Opening `index.html` directly from disk works (no modules, no CORS, no fonts from the internet).
@@ -44,7 +67,10 @@ Opening `index.html` directly from disk works (no modules, no CORS, no fonts fro
 - `ابطال` and `لغو` count as cancelled. On Form 67 only `تایید نهایی` counts as delivered; `در جریان` and `ثبت` stay in the "in progress" bucket.
 - Quantities come from column H (fallback B) with the unit in column I (fallback C). Different units are never added silently: the line is flagged `UNIT_MISMATCH` and no remaining quantity is computed.
 - 14-digit MESC codes that encode `center + order tail + line` are shown as **کد موقت سامانه** and are not aggregated with real catalogue codes.
-- `شماره نامه` has no source column in the exports. The column exists, stays empty, and you can type the number in the row detail; it is saved in this browser.
+- `شماره نامه` is read from the text of `jahatestefadeh` (R) first, then `tozihat2` (S):
+  the first 5–8 digit number that follows the word «نامه» (for example «به شماره نامه686433» → `686433`).
+  If no such number is in the text, the cell stays blank. A number typed by hand in the row detail
+  wins over the file text; it is saved in this browser and kept after a new upload.
 
 ## Stored on this device
 
@@ -57,7 +83,7 @@ IndexedDB (`orders-app`) keeps the manual letter numbers, the settings and the l
 index.html            one page, four views
 css/app.css
 js/
-  i18n.fa.js          all Persian strings + the 17 report headers
+  i18n.fa.js          all Persian strings + the 10 report headers + filter labels
   util.js             Persian normalization, numbers, text
   jalali.js           Jalali <-> Gregorian (jalaali-js algorithm, MIT)
   dates.js            date cell parsing (Excel serial, Jalali text, M/D/YYYY text)
@@ -87,16 +113,15 @@ node scripts/make-xlsx.js <23.xlsx> <67.xlsx>   # or two paths you give
 ```
 
 It writes `گزارش-سفارشات-<1405-09-24>.xlsx` in the project folder, with the same four sheets:
-`سفارشات` (the 13 columns, one row per order), `ردیف‌های سفارش`, `ردیف‌های تحویل`, `سلامت داده`.
-Every sheet opens right-to-left. In `سفارشات`, `رديف` is a real number and every other cell is text;
-a blank value stays a blank cell. The detail sheets keep their quantity columns as numbers with `#,##0`.
+`سفارشات` (the 10 columns, one row per order), `ردیف‌های سفارش`, `ردیف‌های تحویل`, `سلامت داده`.
+Every sheet opens right-to-left. In `سفارشات` every cell is text; a blank value stays a blank cell. The detail sheets keep their quantity columns as numbers with `#,##0`.
 The Jalali date columns stay text: Excel has no Jalali calendar, so a date serial would show the wrong day.
 The file holds real data, so `.gitignore` keeps `*.xlsx` out of git.
 
 Check the workbook the way Excel reads it (OOXML parts + openpyxl):
 
 ```bash
-python scripts/check-xlsx.py "گزارش-سفارشات-1405-09-23.xlsx"    # needs: pip install openpyxl
+python scripts/check-xlsx.py "گزارش-سفارشات-1405-09-25.xlsx"    # needs: pip install openpyxl
 ```
 
 ## Tests

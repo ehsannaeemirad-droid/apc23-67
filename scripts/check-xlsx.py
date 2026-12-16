@@ -14,7 +14,7 @@ except ImportError:
     print("openpyxl is not installed: pip install openpyxl")
     sys.exit(2)
 
-DEFAULT = "گزارش-سفارشات-1405-09-23.xlsx"
+DEFAULT = "گزارش-سفارشات-1405-09-25.xlsx"
 path = sys.argv[1] if len(sys.argv) > 1 else DEFAULT
 
 fails = []
@@ -60,13 +60,13 @@ wb = openpyxl.load_workbook(path)
 ok("openpyxl sees four sheets", len(wb.sheetnames) == 4, wb.sheetnames)
 ok("sheet names match", wb.sheetnames == sheet_names, wb.sheetnames)
 
-EXPECTED_13 = [
-    "رديف", "شماره فرم", "متقاضی/نام", "شماره نامه", "پروژه / واحد", "واحد",
-    "متقاضی/اداره", "تاريخ صدور", "وضعيت", "واحد کالا", "شرح", "شماره 67M", "شماره سفارش",
+EXPECTED_10 = [
+    "شماره فرم 23", "شماره نامه", "تاريخ صدور", "واحد", "پروژه / واحد", "شرح",
+    "وضعيت", "شماره سفارش", "شماره فرم 67", "وضعیت فرم 67 مربوطه",
 ]
 
 SPECS = {
-    "سفارشات": {"rows": 3997, "width": 13, "num": [1], "date": []},
+    "سفارشات": {"rows": 3997, "width": 10, "num": [], "date": []},
     "ردیف‌های سفارش": {"rows": 9060, "width": 14, "num": [3, 5, 9, 10, 11], "date": []},
     "ردیف‌های تحویل": {"rows": 5611, "width": 12, "num": [5, 7], "date": []},
     "سلامت داده": {"rows": 10, "width": 5, "num": [4], "date": []},
@@ -84,7 +84,7 @@ for name, spec in SPECS.items():
     if name == "سفارشات":
         EXPECTED_HEADERS = headers
         print("  header: " + " | ".join(headers))
-        ok("header row is the 13 requested columns in order", headers == EXPECTED_13, headers)
+        ok("header row is the 10 requested columns in order", headers == EXPECTED_10, headers)
     ok("sheet view right-to-left", bool(ws.sheet_view.rightToLeft), ws.sheet_view.rightToLeft)
 
     bad_num, bad_date, bad_txt, dates = [], [], [], 0
@@ -121,11 +121,13 @@ for name, spec in SPECS.items():
 print("\nSample order row")
 ws = wb["سفارشات"]
 sample = [c.value for c in ws[2]]
-print("  row=" + repr(sample[0]) + "  form=" + str(sample[1]) + "  status=" + str(sample[8]) +
-      "  order=" + str(sample[12]))
-ok("first row is order 1", sample[0] == 1, sample[0])
-ok("form number is text", isinstance(sample[1], str) and sample[1] != "", sample[1])
-ok("row 2 has 13 cells", len(sample) == 13, len(sample))
+print("  form=" + str(sample[0]) + "  letter=" + str(sample[1]) + "  date=" + str(sample[2]) +
+      "  status=" + str(sample[6]) + "  order=" + str(sample[7]) + "  67=" + str(sample[8]) +
+      "  67status=" + str(sample[9]))
+ok("col A is the Form 23 number", isinstance(sample[0], str) and "/" in sample[0], sample[0])
+ok("col B is text or blank", sample[1] is None or isinstance(sample[1], str), sample[1])
+ok("col C is the Jalali date text", isinstance(sample[2], str) and "/" in sample[2], sample[2])
+ok("row 2 has 10 cells", len(sample) == 10, len(sample))
 blank_text = sum(1 for v in sample if v is None)
 print("  blank cells in this row: %d (blank is allowed, a dash is not)" % blank_text)
 ok("no dash placeholder in any text cell", all("—" not in v for v in sample if isinstance(v, str)))
