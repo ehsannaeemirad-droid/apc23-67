@@ -22,6 +22,38 @@ App.read = (function () {
     var keySet = {};
     for (var i = 0; i < keys.length; i++) if (keys[i] && keySet[keys[i]] === undefined) keySet[keys[i]] = i;
 
+    /* A renamed column of a newer export: read it as the canonical key and note it.
+       Only keys that belong to this form are aliased, never a key of the other form. */
+    var aliases = (App.schema && App.schema.aliases) || {};
+    var aliasInfo = [];
+    var shape = null;
+    if (keys.indexOf("bargdarkhastavaliyeh") !== -1 || keys.indexOf("koamaliati") !== -1 ||
+        keys.indexOf("shoreserial1") !== -1 || keys.indexOf("modatzamankharid") !== -1) shape = "f23";
+    else if (keys.indexOf("SHOMARESERIYAl") !== -1 || keys.indexOf("ITEMDESCRIPTION") !== -1) shape = "f67";
+    var allowed = {};
+    if (shape && App.schema.required && App.schema.optional) {
+      ["header", "items", "serial", "purchase"].forEach(function (role) {
+        ((App.schema.required[shape + "." + role] || []).concat(App.schema.optional[shape + "." + role] || []))
+          .forEach(function (k) { allowed[k] = 1; });
+      });
+    }
+    for (var canon in aliases) {
+      if (!allowed[canon] || keySet[canon] !== undefined) continue;
+      var pats = aliases[canon];
+      for (var pi = 0; pi < pats.length; pi++) {
+        var found = -1;
+        for (var ki = 0; ki < keys.length; ki++) {
+          if (keys[ki] && pats[pi].test(keys[ki])) { found = ki; break; }
+        }
+        if (found !== -1) {
+          keySet[canon] = found;
+          keys.push(canon);
+          aliasInfo.push({ key: canon, from: keys[found] });
+          break;
+        }
+      }
+    }
+
     /* Data normally starts at row 3 (row 1 keys, row 2 Persian labels).
        Tolerate an export without the label row: A2 looks like a form number. */
     var start = 2;
@@ -41,7 +73,7 @@ App.read = (function () {
       }
       if (any) rows.push(obj);
     }
-    return { keys: keys, rows: rows, startRow: start + 1 };
+    return { keys: keys, rows: rows, startRow: start + 1, aliases: aliasInfo };
   }
 
   function missingKeys(table, keys) {
@@ -78,6 +110,10 @@ App.read = (function () {
           matched = true;
         }
       });
+      if (t.aliases && t.aliases.length) {
+        out.warnings.push("شیت «" + (t.name || "?") + "» این ستون‌ها را با نام دیگری خواند: " +
+          t.aliases.map(function (a) { return a.key + " ← " + a.from; }).join(", "));
+      }
       if (!matched) {
         out.warnings.push("شیت «" + t.name + "» با هیچ فرمی شناسایی نشد و نادیده گرفته شد.");
       }
@@ -97,7 +133,7 @@ App.read = (function () {
       if (optional.length) {
         var missOpt = missingKeys(table, optional);
         if (missOpt.length) {
-          out.warnings.push("شیت «" + table.name + "» (" + label + ") این ستون‌های اختیاری را ندارد و خالی در نظر گرفته می‌شود: " + missOpt.join(", "));
+          out.warnings.push("شیت «" + (table.name || "?") + "» (" + label + ") این ستون‌های اختیاری را ندارد و خالی در نظر گرفته می‌شود: " + missOpt.join(", "));
         }
       }
     });

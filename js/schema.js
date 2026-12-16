@@ -23,7 +23,7 @@ App.schema = {
       "eslah", "tarikh2niyaz",
       "shomarehparvandeh", "manbakharid", "tarikhniyaz", "noetayeh", "shomareanbar", "noekharidd1d",
       "satehkharid", "mamorkharid1", "namemodirrr", "reisvahed"],
-    "f23.items": ["FormNumber", "koamaliati", "sharhkala", "meghdar", "vahedkala", "shomaretabaghehbandi"],
+    "f23.items": ["FormNumber", "koamaliati"],
     "f23.serial": ["FormNumber", "shoreserial1", "shomaremarkaz", "tedadaghlam"],
     "f23.purchase": ["FormNumber", "shomareresid_90", "ravalkharid", "nameforoshandeh"],
     "f67.header": ["FormNumber", "FormStatus", "FormStatusReason", "CreateDate", "CreateDatePersian",
@@ -37,7 +37,20 @@ App.schema = {
   /* Keys the app reads but some exports do not have. A missing one gives a warning,
      not an error: the related report cells and filters stay blank. */
   optional: {
-    "f23.header": ["jahatestefadeh", "tozihat2", "jahatestefadeh_27", "foriatkharid", "reisemoteghazi11"]
+    "f23.header": ["jahatestefadeh", "tozihat2", "jahatestefadeh_27", "foriatkharid", "reisemoteghazi11"],
+    "f23.items": ["sharhkala", "meghdar", "vahedkala", "shomaretabaghehbandi"]
+  },
+
+  /* Another spelling of a column key in a newer export. When the exact key is
+     missing, the first header cell that matches one of these patterns is read as
+     the canonical key, with a warning. */
+  aliases: {
+    "jahatestefadeh": [/^jahatestefadeh$/i],
+    "tozihat2": [/^tozihat_?2$/i],
+    "jahatestefadeh_27": [/^jahatestefadeh_?27$/i],
+    "foriatkharid": [/^foriat/i],
+    "reisemoteghazi11": [/^reisemoteghazi/i, /^edaremoteghazi/i, /^dept/i],
+    "sharhkala": [/^sharhkala/i, /sharh.*kala/i, /kala.*sharh/i, /^itemdesc/i, /^description$/i, /^desc$/i]
   },
 
   /* Values that are system defaults in the source, never real business values. */

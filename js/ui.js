@@ -317,6 +317,15 @@ App.ui = (function () {
     pk.setData(options || [], state[field]);
   }
 
+  /* the dept filter starts with this department selected, when the data has it */
+  var DEFAULT_DEPT = "خدمات فنی";
+  function defaultDeptValues(m) {
+    if (!m || !m.filterValues) return [];
+    var want = App.model.titleKey(DEFAULT_DEPT);
+    var hit = (m.filterValues.dept || []).filter(function (l) { return App.model.titleKey(l) === want; })[0];
+    return hit ? [App.model.titleKey(hit)] : [];
+  }
+
   function fillMonths() {
     var el = document.getElementById("repMonth");
     if (!el || !model) return;
@@ -843,7 +852,7 @@ App.ui = (function () {
       state.applicant = [];
       state.manager = [];
       state.unitHead = [];
-      state.dept = [];
+      state.dept = defaultDeptValues(model);
       state.page = 0;
       document.getElementById("repSearch").value = "";
       refreshFilters();
@@ -946,7 +955,7 @@ App.ui = (function () {
 
   return {
     bind: bind,
-    setModel: function (m) { model = m; refreshFilters(); renderReport(); renderQuality(); renderUpload(null); updateRunInfo(); if (App.dashboard) App.dashboard.render(m); },
+    setModel: function (m) { model = m; state.dept = defaultDeptValues(m); state.page = 0; refreshFilters(); renderReport(); renderQuality(); renderUpload(null); updateRunInfo(); if (App.dashboard) App.dashboard.render(m); },
     getModel: function () { return model; },
     getSettings: function () { return settings; },
     setSettings: function (s) {

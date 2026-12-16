@@ -38,10 +38,13 @@ A Form 67 form belongs to a Form 23 order when its item lines point to the order
 their numbers and statuses are joined with ` , ` in the same order. A value with no
 source stays blank (never a dash).
 
-Five Form 23 header columns are optional: `jahatestefadeh`, `tozihat2`, `jahatestefadeh_27`,
-`foriatkharid`, `reisemoteghazi11`. An export without them loads with a warning, and the cells and
-filters that read them stay blank. All other header keys are required: if one is missing, the app
-stops with a message that names the sheet and the missing columns.
+Some Form 23 columns are optional: in the header sheet `jahatestefadeh`, `tozihat2`,
+`jahatestefadeh_27`, `foriatkharid`, `reisemoteghazi11`; in the items sheet `sharhkala`, `meghdar`,
+`vahedkala`, `shomaretabaghehbandi`. An export without them loads with a warning, and the cells and
+filters that read them stay blank (with no description column, `شرح` stays blank; line codes alone
+are not shown). If a column has a new spelling (for example `sharhkala_1`), the app reads it as the
+known column and shows a warning with both names. All other keys are required: if one is missing,
+the app stops with a message that names the sheet and the missing columns.
 
 The 4 filter drop-downs use Form 23 first-sheet fields: `متقاضی/نام` (`Applicant`),
 `نام مدیر متقاضی` (`namemodirrr`), `رئیس واحد` (`reisvahed`), `متقاضی/اداره` (`reisemoteghazi11`).
@@ -53,7 +56,13 @@ Filters:
 - Names and titles get one clean form: Arabic letters become Persian, `رییس` → `رئیس`,
   `H.S.E` → `HSE`, `فرآیند` → `فرایند`, and spacing / word order variants of the same person or
   title count as one. The most common spelling in the file is shown.
-- `متقاضی/اداره` shows the title only, with no person name.
+- `متقاضی/اداره` shows the department name only, with no person name. It comes from the title of
+  `reisemoteghazi11`; when that field is empty or missing in the export, the title of `namemodirrr`
+  is used. Role words at the start of the title are removed (`رئیس اداره برق` → `برق`,
+  `سرپرست ریاست تعمیرات مکانیک` → `تعمیرات مکانیک`), and names that differ by role word, spacing or
+  a known spelling variant (`عملیات غیر صنعتی و کرافت`, `رئیس مهندس فرایند`) count as one department.
+  The department `خدمات فنی` is selected by default when the data has it; **پاک کردن فیلترها** returns
+  to this default.
 - The other three show `Name - Title`, so one person with two roles over time gives two options.
 - The **سال** and **ماه** selects (issue date, `CreateDatePersian`) limit the other drop-downs to the
   people, roles and titles that occur in that time. A selection that does not exist in the new time

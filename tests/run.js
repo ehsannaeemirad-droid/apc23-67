@@ -111,6 +111,13 @@ eq("name key ignores word order", App.model.nameKey("خورشیدی بنیامی
 eq("name key keeps different names apart", App.model.nameKey("علی رضایی") === App.model.nameKey("رضا علیی"), false);
 eq("dept field without dash is a title only", App.model.splitPerson("اداره برق", true), { name: "", title: "اداره برق" });
 eq("dept field drops the person name", App.model.splitPerson("مرادیان تهرانی ابراهیم-رئیس مهندسی عمومی", true), { name: "مرادیان تهرانی ابراهیم", title: "رئیس مهندسی عمومی" });
+eq("dept name: رئیس اداره برق -> برق", App.model.deptName("رئیس اداره برق"), "برق");
+eq("dept name drops stacked roles", App.model.deptName("سرپرست ریاست تعمیرات مکانیک"), "تعمیرات مکانیک");
+eq("dept name keeps the unit number", App.model.deptName("رئیس واحد 900-800"), "واحد 900-800");
+eq("dept name merges a similar title", App.model.deptName("رئیس مهندس فرایند"), "مهندسی فرایند");
+eq("dept name drops a two-word role", App.model.deptName("هماهنگ کننده واحد 300"), "واحد 300");
+eq("dept name maps the mayor title to the municipality", App.model.deptName("شهردار مجتمع"), "شهرداری مجتمع");
+eq("dept name keeps a title that is only a role", App.model.deptName("مدیر"), "مدیر");
 eq("unit alias قطعه", App.model.normUnit("قطعه"), "عدد");
 eq("service detection", App.model.isService("نصب و راه اندازی"), true);
 eq("goods detection", App.model.isService("هارد 6 ترابایت"), false);
@@ -225,18 +232,18 @@ ok("a missing value stays blank, not a dash", model.reportSorted.every((o) => o.
 eq("filter list: متقاضی/نام (Applicant)", model.filterValues.applicant, ["ب الف - کارشناس برق", "ج د - کارشناس ابزار"]);
 eq("filter list: نام مدیر متقاضی (namemodirrr)", model.filterValues.manager, ["مدیر ابزار", "مدیر برق"]);
 eq("filter list: رئیس واحد (reisvahed)", model.filterValues.unitHead, ["رئیس ابزار", "رئیس برق"]);
-eq("filter list: متقاضی/اداره (reisemoteghazi11) is the title only", model.filterValues.dept, ["اداره ابزار", "اداره برق"]);
+eq("filter list: متقاضی/اداره (reisemoteghazi11) is the department name only", model.filterValues.dept, ["ابزار", "برق"]);
 eq("months of the year 1405", model.monthsByYear["1405"], [9, 10]);
 eq("all months in the data", model.months, [9, 10]);
 {
   const sep = App.model.filterOptions(model, "1405", "9");
   eq("at 1405/09 the applicant list has only that month", sep.applicant.map((x) => x.label), ["ب الف - کارشناس برق"]);
   eq("at 1405/09 the manager list has only that month", sep.manager.map((x) => x.label), ["مدیر ابزار", "مدیر برق"]);
-  eq("at 1405/09 the dept list has only that month", sep.dept.map((x) => x.label), ["اداره ابزار", "اداره برق"]);
+  eq("at 1405/09 the dept list has only that month", sep.dept.map((x) => x.label), ["ابزار", "برق"]);
   const oct = App.model.filterOptions(model, "1405", "10");
   eq("at 1405/10 the manager list shows the role of that month only", oct.manager.map((x) => x.label), ["مدیر ابزار"]);
   eq("at 1405/10 the applicant list shows the person of that month only", oct.applicant.map((x) => x.label), ["ج د - کارشناس ابزار"]);
-  eq("at 1405/10 the dept list has the title of that month only", oct.dept.map((x) => x.label), ["اداره برق"]);
+  eq("at 1405/10 the dept list has the department of that month only", oct.dept.map((x) => x.label), ["برق"]);
   ok("at 1405/10 the applicant رئیس ابزار is not listed", oct.applicant.every((x) => x.label.indexOf("کارشناس برق") === -1));
   eq("an empty month returns no options", App.model.filterOptions(model, "1404", "").manager.length, 0);
   const draftRow = model.reportSorted.filter((o) => o.formNumber === "1405/11")[0];
@@ -244,7 +251,7 @@ eq("all months in the data", model.months, [9, 10]);
   ok("multi-select: a role that is not chosen does not match", !App.model.matches(model.orderByNo["23099999"], { hideDrafts: true, manager: [draftRow.managerKey] }));
   ok("month filter matches the issue month", App.model.matches(model.orderByNo["23099999"], { hideDrafts: true, year: "1405", month: "9" }));
   ok("month filter drops another month", !App.model.matches(model.orderByNo["23099999"], { hideDrafts: true, year: "1405", month: "10" }));
-  ok("dept filter matches the title only", App.model.matches(model.orderByNo["23099999"], { hideDrafts: true, dept: [model.orderByNo["23088888"].deptKey] }));
+  ok("dept filter matches the department only", App.model.matches(model.orderByNo["23099999"], { hideDrafts: true, dept: [model.orderByNo["23088888"].deptKey] }));
 }
 eq("qty23 text uses dominant unit", model.orderByNo["23099999"].qty23.text, "10");
 eq("qty67 text uses dominant unit", model.orderByNo["23099999"].qty67.text, "5");
@@ -338,12 +345,37 @@ section("Form 23 header without optional columns");
   const m3 = App.model.build(p3, {});
   eq("optional columns missing: orders still built", m3.stats.orders, 3);
   const o3 = m3.orderByNo["23099999"];
-  eq("optional columns missing: letter, unit, purpose, dept stay blank", [o3.report[1], o3.report[3], o3.report[4], o3.deptLabel, o3.urgency], ["", "", "", "", ""]);
-  eq("optional columns missing: dept filter list is empty", m3.filterValues.dept, []);
+  eq("optional columns missing: letter, unit, purpose, urgency stay blank", [o3.report[1], o3.report[3], o3.report[4], o3.urgency], ["", "", "", ""]);
+  eq("optional columns missing: dept falls back to the manager title", o3.deptLabel, "برق");
+  eq("optional columns missing: dept filter still has names", m3.filterValues.dept, ["ابزار", "برق"]);
   eq("optional columns missing: warning reaches the model", m3.warnings, p3.warnings);
   const keepBad = h23keys.map((k, i) => (k !== "FormStatus" ? i : -1)).filter((i) => i !== -1);
   const p4 = App.read.assemble([sheet(keepBad.map((i) => h23keys[i]), h23rows.map((r) => keepBad.map((i) => r[i]))), i23, s23, p23, h67, i67].map(tbl), []);
   ok("a missing required column still stops the import", p4.errors.length === 1 && p4.errors[0].indexOf("FormStatus") !== -1, p4.errors.join(" | "));
+}
+
+/* Form 23 items sheet: renamed or missing description column */
+section("Form 23 items without sharhkala");
+{
+  const alt = i23keys.map((k) => (k === "sharhkala" ? "sharhkala_1" : k));
+  const altRows = [
+    ["1405/10", 1, "کابل شبکه دبل جاکت", 900, 10, "متر", ""],
+    ["1405/10", 2, "هارد 6 ترابایت", 900, 4, "عدد", ""]
+  ];
+  const tbl = (ws) => App.read.sheetToTable(ws);
+  const p5 = App.read.assemble([h23, sheet(alt, altRows), s23, p23, h67, i67].map(tbl), []);
+  eq("renamed sharhkala: no errors", p5.errors, []);
+  ok("renamed sharhkala: a warning names the column it read", p5.warnings.some((w) => w.indexOf("sharhkala") !== -1 && w.indexOf("sharhkala_1") !== -1), p5.warnings.join(" | "));
+  const m5 = App.model.build(p5, {});
+  eq("renamed sharhkala: شرح is read from the renamed column", m5.orderByNo["23099999"].report[5], "1) کابل شبکه دبل جاکت , 2) هارد 6 ترابایت");
+  const noDesc = i23keys.filter((k) => k !== "sharhkala");
+  const noDescRows = altRows.map((r) => r.filter((v, i) => i23keys[i] !== "sharhkala"));
+  const p6 = App.read.assemble([h23, sheet(noDesc, noDescRows), s23, p23, h67, i67].map(tbl), []);
+  eq("no description column: no errors", p6.errors, []);
+  ok("no description column: a warning names sharhkala", p6.warnings.some((w) => w.indexOf("sharhkala") !== -1), p6.warnings.join(" | "));
+  const m6 = App.model.build(p6, {});
+  eq("no description column: شرح stays blank, not line codes", m6.orderByNo["23099999"].report[5], "");
+  eq("no description column: orders still built", m6.stats.orders, 3);
 }
 
 /* ---------------- real files (local only) ---------------- */
@@ -381,6 +413,8 @@ if (process.argv.indexOf("--real") !== -1) {
     ok("real: MESC map not empty", Object.keys(m.mescMap).length > 1000, Object.keys(m.mescMap).length);
     ok("real: units known", m.deliveryUnits.length > 5, m.deliveryUnits.length);
     ok("real: dept dropdown shows titles only, no person name", m.filterValues.dept.every((l) => l.indexOf(" - ") === -1), m.filterValues.dept.filter((l) => l.indexOf(" - ") !== -1).slice(0, 3));
+    ok("real: dept dropdown shows department names, no role word in front", m.filterValues.dept.every((l) => !/^(رئیس|ریاست|سرپرست|مدیر|مدیریت|اداره|معاون|کارشناس|مسئول) /.test(l)), m.filterValues.dept.filter((l) => /^(رئیس|ریاست|سرپرست|مدیر|مدیریت|اداره|معاون|کارشناس|مسئول) /.test(l)).slice(0, 5));
+    ok("real: dept dropdown has خدمات فنی (the default filter)", m.filterValues.dept.indexOf("خدمات فنی") !== -1, m.filterValues.dept.join(","));
     ok("real: dept titles are deduplicated", m.filterValues.dept.length < 90, m.filterValues.dept.length);
     ok("real: title spelling is unified (no رییس)", m.filterValues.dept.concat(m.filterValues.manager, m.filterValues.unitHead, m.filterValues.applicant).every((l) => l.indexOf("رییس") === -1));
     ok("real: repeated person name at the end of a title is removed", m.filterValues.manager.concat(m.filterValues.unitHead).every((l) => { const seg = l.split(" - "); return seg.length < 3 || App.model.nameKey(seg[0]) !== App.model.nameKey(seg[seg.length - 1]); }));

@@ -106,10 +106,42 @@ App.model = (function () {
     return splitPerson(raw, false);
   }
 
-  /** Keeps one clean display form for every person and every title. */
+  /* Department name from a role title: drop the role words at the start
+     ("رئیس اداره برق" -> "برق", "سرپرست ریاست تعمیرات مکانیک" -> "تعمیرات مکانیک"). */
+  var DEPT_ROLES = ["هماهنگ کننده", "مهندس ارشد", "رئیس", "ریاست", "سرپرست", "مدیر", "مدیریت", "معاون",
+    "اداره", "مسئول", "کارشناس", "کاردان", "تکنسین", "انباردار", "متصدی", "فرمانده", "شهردار", "مهندس"];
+  /* Similar names that are the same department. Key: normalized name. */
+  var DEPT_ALIAS = {
+    "عملیات غیر صنعتی و کرافت": "عملیات غیر صنعتی",
+    "فرایند": "مهندسی فرایند",
+    "مهندس فرایند": "مهندسی فرایند",
+    "بهره برداری مجتمع": "بهره برداری",
+    "برق مهندسی عمومی": "مهندسی عمومی",
+    "توسعه سیستم ها و فناوری اطلاعات": "فناوری اطلاعات",
+    "نرم افزار": "فناوری اطلاعات",
+    "مجتمع": "شهرداری مجتمع"
+  };
+  function deptName(title) {
+    var s = cleanTitle(title);
+    if (!s) return "";
+    var changed = true;
+    while (changed) {
+      changed = false;
+      for (var i = 0; i < DEPT_ROLES.length; i++) {
+        var w = DEPT_ROLES[i];
+        if (s === w) { s = ""; changed = true; break; }
+        if (s.indexOf(w + " ") === 0) { s = s.slice(w.length + 1).trim(); changed = true; }
+      }
+    }
+    if (!s) return cleanTitle(title);
+    return DEPT_ALIAS[s] || s;
+  }
+
+  /** Keeps one clean display form for every person, title and department. */
   function Registry() {
     this.names = {};
     this.titles = {};
+    this.depts = {};
   }
   Registry.prototype.learnName = function (display) {
     if (!display) return;
@@ -140,13 +172,34 @@ App.model = (function () {
     var m = this.titles[titleKey(display)];
     return m ? pickBest(m) : display;
   };
+  Registry.prototype.learnDept = function (display) {
+    if (!display) return;
+    var k = titleKey(display);
+    var m = this.depts[k] || (this.depts[k] = {});
+    m[display] = (m[display] || 0) + 1;
+  };
+  Registry.prototype.dept = function (display) {
+    if (!display) return "";
+    var m = this.depts[titleKey(display)];
+    return m ? pickBest(m) : display;
+  };
 
   /** One Form 23 people field as a clean role.
    *  kind: "applicant" | "manager" | "unitHead" | "dept". */
   function roleOf(raw, reg, kind) {
     var isDept = kind === "dept";
     var p = splitPerson(raw, isDept);
-    var name = isDept ? "" : reg.name(p.name);
+    if (isDept) {
+      var d = reg.dept(deptName(p.title));
+      return {
+        raw: U.cellText(raw),
+        name: "",
+        title: d,
+        key: titleKey(d),
+        label: d
+      };
+    }
+    var name = reg.name(p.name);
     var title = reg.title(p.title);
     var label = title ? (name ? name + " - " + title : title) : name;
     var key = isDept ? titleKey(title) : nameKey(name) + "|" + titleKey(title);
@@ -317,7 +370,9 @@ App.model = (function () {
         var up0 = splitPerson(pr0.reisvahed, false);
         reg.learnName(up0.name); reg.learnTitle(up0.title);
         var dp0 = splitPerson(pr0.reisemoteghazi11, true);
-        reg.learnTitle(dp0.title);
+        var dd0 = deptName(dp0.title);
+        if (!dd0) dd0 = deptName(splitPerson(pr0.namemodirrr, false).title);
+        reg.learnDept(dd0);
       }
     }
     if (h23) {
@@ -356,6 +411,8 @@ App.model = (function () {
         var mgrRole = roleOf(r.namemodirrr, reg, "manager");
         var headRole = roleOf(r.reisvahed, reg, "unitHead");
         var deptRole = roleOf(r.reisemoteghazi11, reg, "dept");
+        /* no unit head field (or an empty one): the manager title gives the department */
+        if (!deptRole.label) deptRole = roleOf(r.namemodirrr, reg, "dept");
         var purchaseType = U.cellText(r.noetayeh) || "";
         var order = {
           formNumber: formNumber,
@@ -435,8 +492,9 @@ App.model = (function () {
         }
         var desc = U.cellText(lr.sharhkala).replace(/\s+\n/g, "\n");
         var itemCode = U.cellText(lr.koamaliati);
-        /* شرح: column B (koamaliati) and column C (sharhkala) of every item row */
-        if (itemCode || desc) order.itemDescs.push(itemCode && desc ? itemCode + ") " + desc : (desc || itemCode));
+        /* شرح: column B (koamaliati) and column C (sharhkala) of every item row.
+           With no description column in the file, the line code alone is not a شرح. */
+        if (desc) order.itemDescs.push(itemCode ? itemCode + ") " + desc : desc);
         var qty = U.parseNum(lr.meghdar);
         if (!desc && (qty === null || qty === 0)) {
           addIssue(issues, "EMPTY_ITEM_ROW", "info", "سطر بدون شرح و مقدار حذف شد", fn);
@@ -1072,6 +1130,7 @@ App.model = (function () {
     parseApplicant: parseApplicant,
     splitPerson: splitPerson,
     cleanTitle: cleanTitle,
+    deptName: deptName,
     titleKey: titleKey,
     nameKey: nameKey,
     filterOptions: filterOptions,
